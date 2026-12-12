@@ -925,12 +925,25 @@ const hybridLayer = {
     const r = new THREE.WebGLRenderer({ canvas: map.getCanvas(), context: gl, antialias: true, alpha: true });
     r.autoClear = false;
     r.shadowMap.enabled = false;
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    r.setSize(map.getCanvas().clientWidth, map.getCanvas().clientHeight, false);
+    /* 지도 캔버스의 '실제 드로잉 버퍼' 크기에 1:1로 맞춘다.
+       three.js의 setPixelRatio(2) + setSize(css) 는 canvas.width를 CSS*2로 직접 바꿔 버리는데,
+       MapLibre는 devicePixelRatio(iPhone 3x) 기준 뷰포트(예: 1170x2532)로 지도를 그린다.
+       → 버퍼(780x1688)와 지도 뷰포트(1170x2532)가 어긋나 지도만 1.5배로 그려지고,
+         3D 건물은 1:1로 그려져 팬·줌 때 서로 따로 움직이는 것처럼 보였다. */
+    r.setPixelRatio(1);
+    r.setSize(map.getCanvas().width, map.getCanvas().height, false);
     this.renderer = r;
     this.frames = 0;
+    this.bw = map.getCanvas().width;
+    this.bh = map.getCanvas().height;
   },
   render(gl, args){
+    const can = gl.canvas;
+    if(can.width !== this.bw || can.height !== this.bh){
+      this.bw = can.width; this.bh = can.height;
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(can.width, can.height, false);
+    }
     const m = new THREE.Matrix4().fromArray(args.defaultProjectionData.mainMatrix);
     this.camera.projectionMatrix.copy(m).multiply(modelMatrix);
     this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
@@ -1064,8 +1077,12 @@ const timer = setInterval(()=>{
 
 window.addEventListener('resize', ()=>{
   const c = map.getCanvas();
-  if(hybridLayer.renderer) hybridLayer.renderer.setSize(c.clientWidth, c.clientHeight, false);
   map.resize();
+  if(hybridLayer.renderer){
+    hybridLayer.bw = c.width; hybridLayer.bh = c.height;
+    hybridLayer.renderer.setPixelRatio(1);
+    hybridLayer.renderer.setSize(c.width, c.height, false);
+  }
 });
 </script>
 </body>

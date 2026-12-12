@@ -160,6 +160,17 @@
   #compass:active{transform:scale(.94)}
   #compass svg{width:22px;height:22px;display:block}
 
+  /* ---------- 미니맵 (22×17 축소판 · 눌러서 그 자리로 이동) ---------- */
+  #minimap{
+    position:absolute;left:11px;top:152px;z-index:11;display:block;
+    border-radius:11px;background:rgba(11,18,32,.62);
+    box-shadow:0 8px 20px rgba(6,20,40,.30), inset 0 0 0 1px rgba(255,255,255,.20);
+    -webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px);
+    cursor:pointer;touch-action:none;
+    transition:opacity .18s ease;
+  }
+  #minimap.hide{opacity:0;pointer-events:none}
+
   /* ---------- 참가자 · 순위 ---------- */
   .cash .sub{pointer-events:auto;cursor:pointer}
   .cash .sub .caret{font-size:12px;color:rgba(255,255,255,.45);margin-left:auto;font-weight:900;line-height:1}
@@ -242,6 +253,8 @@
     <path d="M0,8.6 L3.4,0 L0,1.7 L-3.4,0 Z" fill="#93a1b3"/>
   </g></svg>
 </div>
+
+<canvas id="minimap" role="button" aria-label="미니맵 · 누르면 그 자리로 이동"></canvas>
 
 <div class="sheet hidden" id="sheet"></div>
 <div id="fx"></div>
@@ -693,6 +706,178 @@ const DEF_BEARING = map.getBearing(), DEF_PITCH = map.getPitch();
     map.easeTo({ bearing: DEF_BEARING, pitch: DEF_PITCH, duration: 420 });
   });
 }
+
+/* =========================================================================
+   5-b. 미니맵 — 22×17 축소판. 지금 보는 곳을 표시하고, 누르면 그 자리로 이동
+   ========================================================================= */
+const MM = (function(){
+  const PAD = 4, CELL = 4.5;
+  const W = Math.round(PAD * 2 + COLS * CELL), H = Math.round(PAD * 2 + ROWS * CELL);
+  const cv = $('#minimap');
+  const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const COL = { me:'#2f7ff6', rival:'#ff7f2a', shield:'#12b981' };
+  const EMPTY = 'rgba(226,236,250,.13)';
+  const SITE_FILL = 'rgba(255,214,102,.18)', SITE_EDGE = 'rgba(255,214,102,.42)';
+  const xOf = (c) => PAD + c * CELL, yOf = (r) => PAD + r * CELL;
+
+  /* 랜드마크·전용 부지 — 칸 목록을 옅은 금색 블록 하나로 */
+  const SITES = [samSet, bbSet, chhSet, aptSet].map((keys) => {
+    let c0 = 99, c1 = -1, r0 = 99, r1 = -1;
+    for(const k of keys){
+      const [r, c] = k.split(',').map(Number);
+      if(c < c0) c0 = c; if(c > c1) c1 = c;
+      if(r < r0) r0 = r; if(r > r1) r1 = r;
+    }
+    return { c0, c1, r0, r1 };
+  });
+
+  /* 지금 화면이 땅 위에서 덮는 영역 — 화면 네 귀퉁이를 지면으로 내린 점.
+     시트에 가려진 아래쪽은 빼고, 실제로 보이는 부분만 잡는다. */
+  function viewPoly(){
+    const can = map.getCanvas();
+    const w = can.clientWidth || 1, h = can.clientHeight || 1;
+    let bottom = h;
+    const sh = $('#sheet');
+    if(sh && !sh.classList.contains('hidden')){
+      const sr = sh.getBoundingClientRect(), cr = can.getBoundingClientRect();
+      if(sr.top > cr.top + 40) bottom = Math.min(h, sr.top - cr.top);
+    }
+    const pts = [[0,0],[w,0],[w,bottom],[0,bottom]].map(([x, y]) => {
+      const ll = map.unproject([x, y]);
+      return [ (ll.lng - LON0) / DLON, (LAT0 - ll.lat) / DLAT ];
+    });
+    for(const [c, r] of pts){
+      if(!Number.isFinite(c) || !Number.isFinite(r) || Math.abs(c) > 60 || Math.abs(r) > 60) return null;
+    }
+    return pts;
+  }
+  /* 격자 사각형으로 잘라내기 */
+  function clipEdge(poly, axis, val, keepGreater){
+    if(!poly.length) return poly;
+    const out = [];
+    const inside = (p) => (keepGreater ? p[axis] >= val : p[axis] <= val);
+    for(let i=0;i<poly.length;i++){
+      const a = poly[i], b = poly[(i+1) % poly.length];
+      const ai = inside(a), bi = inside(b);
+      if(ai) out.push(a);
+      if(ai !== bi){
+        const t = (val - a[axis]) / (b[axis] - a[axis]);
+        out.push([ a[0] + (b[0]-a[0]) * t, a[1] + (b[1]-a[1]) * t ]);
+      }
+    }
+    return out;
+  }
+  function clipRect(poly){
+    let p = clipEdge(poly, 0, 0, true);
+    p = clipEdge(p, 0, COLS, false);
+    p = clipEdge(p, 1, 0, true);
+    p = clipEdge(p, 1, ROWS, false);
+    return p;
+  }
+
+  let pulse = null;          // 방금 누른 자리 (짧게 번진다)
+  function draw(now){
+    g.clearRect(0, 0, W, H);
+
+    /* 칸 — 지도와 같은 색 */
+    for(const t of S.tileArr){
+      const cls = ownCls(t);
+      if(cls){ g.globalAlpha = 0.92; g.fillStyle = COL[cls]; }
+      else { g.globalAlpha = 1; g.fillStyle = EMPTY; }
+      g.fillRect(xOf(t.c) + 0.4, yOf(t.r) + 0.4, CELL - 0.8, CELL - 0.8);
+    }
+    g.globalAlpha = 1;
+
+    /* 전용 부지 · 랜드마크 */
+    for(const s of SITES){
+      const x = xOf(s.c0) + 0.4, y = yOf(s.r0) + 0.4;
+      const w = (s.c1 - s.c0 + 1) * CELL - 0.8, h = (s.r1 - s.r0 + 1) * CELL - 0.8;
+      g.fillStyle = SITE_FILL; g.fillRect(x, y, w, h);
+      g.strokeStyle = SITE_EDGE; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    }
+
+    /* 핫스팟 */
+    for(const hp of HOT_POINTS){
+      const c = (hp.lng - LON0) / DLON, r = (LAT0 - hp.lat) / DLAT;
+      g.beginPath(); g.arc(xOf(c), yOf(r), 2.1, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(255,186,40,.92)'; g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 0.8; g.stroke();
+    }
+
+    /* 지금 보는 영역 */
+    const poly = viewPoly();
+    if(poly){
+      const cp = clipRect(poly);
+      if(cp.length > 2){
+        g.beginPath();
+        cp.forEach(([c, r], i) => { const X = xOf(c), Y = yOf(r); if(i) g.lineTo(X, Y); else g.moveTo(X, Y); });
+        g.closePath();
+        g.fillStyle = 'rgba(255,210,90,.10)'; g.fill();
+        g.strokeStyle = 'rgba(255,214,120,.52)'; g.lineWidth = 1.1; g.stroke();
+      }
+    }
+
+    /* 지금 보는 곳 — 금색 점 */
+    const ctr = map.getCenter();
+    const cc = clamp((ctr.lng - LON0) / DLON, 0, COLS), rr = clamp((LAT0 - ctr.lat) / DLAT, 0, ROWS);
+    const X = xOf(cc), Y = yOf(rr);
+    g.beginPath(); g.arc(X, Y, 4.4, 0, Math.PI * 2); g.fillStyle = 'rgba(255,210,90,.28)'; g.fill();
+    g.beginPath(); g.arc(X, Y, 2.5, 0, Math.PI * 2); g.fillStyle = '#ffd25a'; g.fill();
+    g.beginPath(); g.arc(X, Y, 1.05, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
+
+    /* 누른 자리 */
+    if(pulse){
+      const k = 1 - ((now || performance.now()) - pulse.t) / 520;
+      if(k <= 0) pulse = null;
+      else {
+        g.beginPath(); g.arc(xOf(pulse.c), yOf(pulse.r), 3 + (1 - k) * 7, 0, Math.PI * 2);
+        g.strokeStyle = 'rgba(255,255,255,' + (0.85 * k).toFixed(2) + ')'; g.lineWidth = 1.4; g.stroke();
+      }
+    }
+  }
+
+  /* 누른 자리로 카메라를 옮긴다 */
+  function jumpAt(clientX, clientY){
+    const r = cv.getBoundingClientRect();
+    const c = (clientX - r.left - PAD) / CELL, rr = (clientY - r.top - PAD) / CELL;
+    if(!(c >= 0 && c < COLS && rr >= 0 && rr < ROWS)) return false;
+    const col = Math.floor(c), row = Math.floor(rr);
+    pulse = { c: col + 0.5, r: row + 0.5, t: performance.now() };
+    map.easeTo({
+      center: [ LON0 + (col + 0.5) * DLON, LAT0 - (row + 0.5) * DLAT ],
+      duration: 620, essential: true,
+    });
+    draw();
+    return true;
+  }
+
+  /* 3D 칸이 눌리지 않게 이벤트를 여기서 끊는다 */
+  cv.addEventListener('pointerdown', (ev) => {
+    ev.preventDefault(); ev.stopPropagation();
+    jumpAt(ev.clientX, ev.clientY);
+  });
+
+  /* 시트가 올라와 겹치면 잠시 숨긴다 (가로·짧은 화면 대비) */
+  function keepClear(){
+    const sh = $('#sheet');
+    if(!sh){ return; }
+    const sr = sh.getBoundingClientRect(), br = cv.getBoundingClientRect();
+    const covered = !sh.classList.contains('hidden') && sr.height > 0 && sr.top < br.bottom + 6 && sr.left < br.right && sr.right > br.left;
+    if(covered !== cv.classList.contains('hide')) cv.classList.toggle('hide', covered);
+  }
+
+  window.__minimap = { el:cv, draw, jumpAt, keepClear, size:{ W, H, PAD, CELL }, viewPoly };
+  return { draw, keepClear };
+})();
+let mmDirty = true, mmAt = 0;
+map.on('move', () => { mmDirty = true; });
+map.on('rotate', () => { mmDirty = true; });
+map.on('pitch', () => { mmDirty = true; });
 
 /* =========================================================================
    6. Three.js 씬
@@ -2669,6 +2854,13 @@ function frame(now){
 
   /* 보호 만료·색 변화 (1초) */
   if(now - clsAt > 1000){ clsAt = now; refreshClasses(); }
+
+  /* 미니맵 — 카메라가 움직이면 매 프레임, 가만히 있을 때는 0.7초에 한 번 */
+  if(mmDirty || now - mmAt > 700){
+    mmDirty = false; mmAt = now;
+    MM.draw(now);
+    MM.keepClear();
+  }
 
   /* 저장 (5초) */
   if(now - saveAt > 5000){ saveAt = now; saveGame(); }

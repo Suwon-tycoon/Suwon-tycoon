@@ -147,6 +147,18 @@
     max-width:88vw;text-align:center;line-height:1.4;
   }
   #toast.show{opacity:1;transform:translate(-50%,0)}
+
+  /* ---------- 화면 방향 되돌리기 (회전·기울인 동안만 보인다) ---------- */
+  #compass{
+    position:absolute;right:11px;top:150px;width:36px;height:36px;border-radius:50%;
+    background:rgba(255,255,255,.94);border:1px solid rgba(11,18,32,.08);
+    box-shadow:0 6px 16px rgba(6,20,40,.22);display:grid;place-items:center;z-index:12;
+    opacity:0;pointer-events:none;transform:scale(.86);transition:opacity .18s ease,transform .18s ease;
+    backdrop-filter:blur(6px);cursor:pointer;
+  }
+  #compass.on{opacity:1;pointer-events:auto;transform:none}
+  #compass:active{transform:scale(.94)}
+  #compass svg{width:22px;height:22px;display:block}
 </style>
 </head>
 <body>
@@ -175,6 +187,13 @@
   <div class="tag"><span class="sq" style="background:var(--orange)"></span>경쟁</div>
   <div class="tag"><span class="sq" style="background:var(--green)"></span>보호</div>
   <div class="tag"><span class="sq" style="background:var(--ivory);box-shadow:inset 0 0 0 1px #c2b69b"></span>빈 땅</div>
+</div>
+
+<div id="compass" role="button" aria-label="화면 방향 되돌리기">
+  <svg viewBox="-11 -11 22 22"><g id="cmpNeedle">
+    <path d="M0,-8.6 L3.4,0 L0,-1.7 L-3.4,0 Z" fill="#e8452f"/>
+    <path d="M0,8.6 L3.4,0 L0,1.7 L-3.4,0 Z" fill="#93a1b3"/>
+  </g></svg>
 </div>
 
 <div class="sheet hidden" id="sheet"></div>
@@ -462,12 +481,32 @@ const map = new maplibregl.Map({
   attributionControl: false,
   antialias: true,
   fadeDuration: 0,
+  maxPitch: num('maxpitch', 70),
   canvasContextAttributes: { antialias: true },
 });
 window.__map = map;
-map.touchZoomRotate.disableRotation();
-map.dragRotate.disable();
+/* 두 손가락 회전(비틀기)·기울이기, 데스크톱은 우클릭/Ctrl+드래그 회전 — 켠다.
+   방향을 잃었을 때를 위해 되돌리기 버튼(#compass)이 회전 중에만 나타난다. */
+map.touchZoomRotate.enableRotation();
+map.dragRotate.enable();
+map.touchPitch.enable();
 map.keyboard.disable();
+const DEF_BEARING = map.getBearing(), DEF_PITCH = map.getPitch();
+{ const el = $('#compass'), nd = $('#cmpNeedle'); let dirty = false;
+  const syncCompass = () => {
+    const b = map.getBearing(), p = map.getPitch();
+    const d = Math.abs(((b - DEF_BEARING + 540) % 360) - 180);
+    const on = d > 4 || Math.abs(p - DEF_PITCH) > 4;
+    if(on !== dirty){ dirty = on; el.classList.toggle('on', on); }
+    nd.setAttribute('transform', 'rotate(' + (-b).toFixed(1) + ')');
+  };
+  map.on('rotate', syncCompass);
+  map.on('pitch', syncCompass);
+  el.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    map.easeTo({ bearing: DEF_BEARING, pitch: DEF_PITCH, duration: 420 });
+  });
+}
 
 /* =========================================================================
    6. Three.js 씬

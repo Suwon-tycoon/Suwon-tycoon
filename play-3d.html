@@ -114,6 +114,11 @@
   .tier.A{background:linear-gradient(150deg,#b06bff,#7c2fe0)}
   .tier.B{background:linear-gradient(150deg,#4bb3ff,#1373c9)}
   .tier.C{background:linear-gradient(150deg,#a9b4c4,#6f7d90)}
+  /* 20단계 막대 — 지금 어디까지 올렸는지 한 줄로 */
+  .lvlbar{display:flex;gap:2px;margin-top:8px}
+  .lvlbar i{flex:1 1 auto;height:5px;border-radius:2px;background:#e3e8f0;transition:background .2s}
+  .lvlbar i.on{background:linear-gradient(90deg,#ffd25a,#f09a00)}
+  .lvlbar.max i.on{background:linear-gradient(90deg,#ffe27a,#e08e00);box-shadow:0 0 6px rgba(240,160,0,.45)}
   .stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:9px}
   .stat{background:#f4f6fa;border-radius:11px;padding:7px 8px}
   .stat .k{font-size:9.5px;color:#7b8798;font-weight:800}
@@ -329,6 +334,7 @@ const shadeHex = (hex, f) => '#' + new THREE.Color(hex).multiplyScalar(f).getHex
 
 function fmtShort(n){
   n = Math.max(0, Math.round(n));
+  if(n >= 1e12){ const jo = Math.floor(n/1e12), eok = Math.floor((n%1e12)/1e8); return eok ? `${jo.toLocaleString()}조 ${eok}억` : `${jo.toLocaleString()}조`; }
   if(n >= 1e8){ const e = Math.floor(n/1e8), m = Math.round((n%1e8)/1e4); return m ? `${e}억 ${m.toLocaleString()}만` : `${e}억`; }
   if(n >= 1e4){ const m = Math.floor(n/1e4), r = Math.floor((n%1e4)/1000); return r ? `${m.toLocaleString()}만 ${r}천` : `${m.toLocaleString()}만`; }
   return n.toLocaleString();
@@ -374,13 +380,35 @@ const GRADE = {
   C: { base:360000,  income:1.0,  label:'C' },
 };
 
-/* 건물 사다리 3단 — 버튼 하나로 다음 단계만 */
+/* 건물 사다리 20단 — Lv.1 단독주택 → Lv.20 수원 그랜드 타워.
+   비용은 3단계까지 원래 값을 그대로 두고(이미 지어진 땅의 인수 금액이 흔들리지 않게),
+   4단계부터 1.345배씩 오른다. 초당 수익은 회수 시간(cost/rent)이 92초 → 380초로
+   천천히 길어지게 잡아, 앞단계는 바로바로 올라가고 15~20단계는 오래 바라보는 목표가 된다. */
 const BLDS = [ null,
-  { name:'무인카페',   icon:'☕', cost:240000,  rent:2600 },
-  { name:'브런치 맛집', icon:'🥪', cost:620000,  rent:7200 },
-  { name:'공유오피스',  icon:'🏢', cost:1100000, rent:14600 },
+  { name:'단독주택',      icon:'🏠', cost:    240000, rent:   2600 },   // Lv.1
+  { name:'테라스 하우스',   icon:'🏡', cost:    620000, rent:   7200 },   // Lv.2
+  { name:'2층 양옥',      icon:'🏘️', cost:   1100000, rent:  14600 },   // Lv.3
+  { name:'상가주택',      icon:'🏪', cost:   1480000, rent:  17900 },   // Lv.4
+  { name:'브런치 카페',    icon:'☕', cost:   1990000, rent:  21800 },   // Lv.5
+  { name:'동네 빌라',      icon:'🏢', cost:   2680000, rent:  26700 },   // Lv.6
+  { name:'근린상가',      icon:'🏬', cost:   3600000, rent:  32700 },   // Lv.7
+  { name:'부티크 오피스',   icon:'🏤', cost:   4840000, rent:  39900 },   // Lv.8
+  { name:'주상복합',      icon:'🏙️', cost:   6510000, rent:  48800 },   // Lv.9
+  { name:'글라스 오피스텔',  icon:'🏨', cost:   8760000, rent:  59700 },   // Lv.10
+  { name:'기업 사옥',      icon:'🏦', cost:  11780000, rent:  73000 },   // Lv.11
+  { name:'비즈니스 센터',   icon:'🏢', cost:  15850000, rent:  89300 },   // Lv.12
+  { name:'스카이 테라스',   icon:'🌇', cost:  21310000, rent: 109100 },   // Lv.13
+  { name:'트윈 타워',      icon:'🏛️', cost:  28660000, rent: 133400 },   // Lv.14
+  { name:'랜드마크 호텔',   icon:'🏩', cost:  38550000, rent: 163100 },   // Lv.15
+  { name:'다이아몬드 타워',  icon:'💎', cost:  51850000, rent: 199500 },   // Lv.16
+  { name:'스카이 라운지',   icon:'🌃', cost:  69740000, rent: 243900 },   // Lv.17
+  { name:'메가 타워',      icon:'🌆', cost:  93810000, rent: 298200 },   // Lv.18
+  { name:'크라운 스파이어',  icon:'👑', cost: 126170000, rent: 364700 },   // Lv.19
+  { name:'수원 그랜드 타워', icon:'🏆', cost: 169700000, rent: 445900 },   // Lv.20
 ];
-const MAX_LV = 3;
+const MAX_LV = 20;
+/* 단계별 건물 높이(그림자·카메라가 쓴다) — 칸 폭 285m 기준, 706m가 수원 그랜드 타워 */
+const BLD_H = [0,150,166,184,203,224,246,270,296,324,354,386,420,454,490,526,562,598,634,670,706];
 const TAKEOVER_MULT = 1.35;
 const START_CASH = 5000000;
 const STARTER_PRICE = 450000;
@@ -914,6 +942,27 @@ function shadowTexture(){
   return t;
 }
 const winTex = windowTexture();
+/* 유리 커튼월 — 가는 물곽선이 있는 4×4 판 */
+function curtainTexture(){
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0,0,64,64);
+  for(let ry=0; ry<4; ry++) for(let rx=0; rx<4; rx++){
+    const k = 0.78 + ((rx*5 + ry*3) % 4) * 0.05;
+    g.fillStyle = `rgb(${Math.round(255*k)},${Math.round(255*(k+0.06))},255)`;
+    g.fillRect(rx*16 + 2, ry*16 + 2, 12, 12);
+  }
+  g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 2;
+  for(let i=0;i<=4;i++){
+    g.beginPath(); g.moveTo(i*16,0); g.lineTo(i*16,64); g.stroke();
+    g.beginPath(); g.moveTo(0,i*16); g.lineTo(64,i*16); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
 
 const matSolid = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.95, metalness:0.0, flatShading:true, side:THREE.DoubleSide });
 const matGlass = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.32, metalness:0.05, side:THREE.DoubleSide });
@@ -1253,11 +1302,14 @@ const WALLS = [0xffffff, 0xfff8ec, 0xf2f7ff, 0xf9f3ff, 0xfff0f3, 0xf4ffec];
 const N_ROOFS = [0xe9e3d6, 0xdfd8c7, 0xf0ebe0, 0xd6cebc, 0xe4dccb];
 const N_WALLS = [0xf8f5ee, 0xefeae1, 0xf3f0e8];
 
-const K = { solid:12, wall:2, roof:2, leaf:3, pole:3 };
+const K = { solid:18, wall:6, glass:9, gold:10, roof:4, leaf:3, pole:4 };
+const KINDS = ['solid','wall','glass','gold','roof','leaf','pole'];
 const N = S.tileArr.length;
 
 const instMatSolid = new THREE.MeshStandardMaterial({ roughness:0.95, metalness:0, flatShading:true, side:THREE.DoubleSide });
 const instMatWall  = new THREE.MeshStandardMaterial({ roughness:0.72, metalness:0, map:winTex, side:THREE.DoubleSide });
+const instMatGlass = new THREE.MeshStandardMaterial({ roughness:0.22, metalness:0.18, map:curtainTexture(), flatShading:true, side:THREE.DoubleSide });
+const instMatGold  = new THREE.MeshStandardMaterial({ roughness:0.34, metalness:0.45, flatShading:true, side:THREE.DoubleSide });
 const instMatLeaf  = new THREE.MeshStandardMaterial({ roughness:0.9, metalness:0, flatShading:true, side:THREE.DoubleSide });
 
 function makeInst(geo, mat, per, name){
@@ -1276,11 +1328,13 @@ function makeInst(geo, mat, per, name){
 const INST = {
   solid: makeInst(BOX,   instMatSolid, K.solid, 'solid'),
   wall:  makeInst(BOX,   instMatWall,  K.wall,  'wall'),
+  glass: makeInst(BOX,   instMatGlass, K.glass, 'glass'),
+  gold:  makeInst(BOX,   instMatGold,  K.gold,  'gold'),
   roof:  makeInst(CONE4, instMatSolid, K.roof,  'roof'),
   leaf:  makeInst(CONE6, instMatLeaf,  K.leaf,  'leaf'),
   pole:  makeInst(CYL8,  instMatSolid, K.pole,  'pole'),
 };
-const pickables = [INST.solid, INST.wall, INST.roof, INST.leaf, INST.pole];
+const pickables = [INST.solid, INST.wall, INST.glass, INST.gold, INST.roof, INST.leaf, INST.pole];
 
 /* 칸 그림자 */
 const instShadow = (() => {
@@ -1302,10 +1356,315 @@ function treeParts(P, bx, bz, ox, oz, s){
   P.leaf.push({ x:bx+ox, y:10+28*s, z:bz+oz, w:21*s, h:27*s, d:21*s, ry:0, color:0x8bd9a1 });
 }
 
+/* ---------- 20단계 건물 모양 ----------
+   상자·원뿔·기둥 부품만 조합해 단계마다 실루엣을 바꾼다. 부품은 부품 종류별
+   InstancedMesh 하나로 묶이므로, 단계가 20개여도 draw call은 7개 그대로다. */
+function tierBuilding(P, put, b, t, own, cls, r){
+  const r1 = r[0], r2 = r[1], r3 = r[2], r4 = r[3];
+  const L = t.lvl;
+  const Y0 = 2.4;                       // 마당 윗면
+  const H = BLD_H[L] * (0.98 + r1 * 0.04);
+
+  const roofCol = pick(own.roofs, r2);
+  const wallCol = mixHex(pick(WALLS, r1), own.wall, 0.40);
+  const accent  = shadeHex(roofCol, 0.70);
+  const glassA  = mixHex(0xc6e0ff, own.wall, 0.20);   // 밝은 유리
+  const glassB  = mixHex(0x8dbdf0, own.rim, 0.16);    // 진한 유리
+  const goldA   = cls === 'me' ? 0xffcf4d : (cls === 'rival' ? 0xffb270 : 0x8ef0c2);
+  const goldB   = mixHex(goldA, 0xffffff, 0.5);
+  const stone   = 0xfffdf8, stone2 = 0xf1ede3;
+  const roofCap = mixHex(roofCol, 0x8f98a6, 0.62);   // 평지붕 상판 — 채도 낮춘 회색빛
+
+  const S_ = (x,y,z,w,h,d,c) => put(P.solid,x,y,z,w,h,d,c);
+  const W_ = (x,y,z,w,h,d,c) => put(P.wall, x,y,z,w,h,d,c);
+  const G_ = (x,y,z,w,h,d,c) => put(P.glass,x,y,z,w,h,d,c);
+  const D_ = (x,y,z,w,h,d,c) => put(P.gold, x,y,z,w,h,d,c);
+  const C_ = (x,y,z,w,h,d,c) => put(P.roof, x,y,z,w,h,d,c);
+  const P_ = (x,y,z,w,h,d,c) => put(P.pole, x,y,z,w,h,d,c);
+  const band = (y,w,d,c,th) => put(P.solid, 0, y, 0, w, th || 7, d, c || accent);
+  const tree = (x,z,s) => treeParts(P, b.x, b.z, x, z, s);
+
+  if(L === 1){                                   /* 단독주택 — 터진 박공지붕 */
+    const w = 134 + r1*24, d = 126 + r2*22;
+    const ox = (r2-0.5)*16, oz = (r3-0.5)*16;
+    W_(ox, Y0+H/2, oz, w, H, d, wallCol);
+    S_(ox, Y0+H*0.24, oz, w*1.02, 7, d*1.02, mixHex(wallCol, 0xa9c6ea, 0.35));
+    G_(ox - w*0.2, Y0+H*0.5, oz + d*0.5, w*0.32, H*0.26, 8, glassA);
+    S_(ox, Y0+H+3, oz, w*1.08, 7, d*1.08, stone);
+    C_(ox, Y0+H+7, oz, w*1.04, 46 + r4*24, d*1.04, roofCol);
+    S_(ox + w*0.26, Y0+H+30, oz - d*0.18, 14, 30, 14, 0xdfc9b2);
+    if(r3 > 0.5){
+      W_(ox - w*0.66, Y0+26, oz + d*0.26, 58, 52, 54, wallCol);
+      C_(ox - w*0.66, Y0+52, oz + d*0.26, 64, 26, 60, roofCol);
+    } else tree(ox - w*0.78, oz + d*0.5, 0.95);
+
+  } else if(L === 2){                            /* 테라스 하우스 */
+    const w = 130 + r1*20, d = 118 + r2*18;
+    const ox = (r2-0.5)*12, oz = (r3-0.5)*12;
+    W_(ox, Y0+H/2, oz, w, H, d, wallCol);
+    G_(ox, Y0+H*0.22, oz, w*1.012, H*0.3, d*1.012, glassA);
+    S_(ox, Y0+H*0.54, oz, w*1.24, 8, d*1.24, stone);
+    S_(ox, Y0+H*0.54+15, oz + d*0.6, w*1.24, 13, 6, stone2);
+    S_(ox + w*0.6, Y0+H*0.54+15, oz, 6, 13, d*1.24, stone2);
+    S_(ox, Y0+H+3, oz, w*1.08, 7, d*1.08, stone);
+    C_(ox, Y0+H+7, oz, w*1.04, 44 + r4*14, d*1.04, roofCol);
+    G_(ox, Y0+H*0.78, oz + d*0.5, w*0.5, H*0.2, 8, glassA);
+    tree(ox - w*0.86, oz + d*0.62, 0.9);
+
+  } else if(L === 3){                            /* 2층 양옥 */
+    const w = 124 + r1*18, d = 116 + r2*16;
+    W_(0, Y0+H/2, 0, w, H, d, wallCol);
+    S_(0, Y0+H*0.16, 0, w*1.03, 10, d*1.03, mixHex(wallCol, 0xcfe0f4, 0.45));
+    band(Y0+H*0.5, w*1.02, d*1.02, accent, 9);
+    S_(w*0.16, Y0+H*0.5, d*0.55, w*0.32, 7, 22, stone);
+    G_(w*0.16, Y0+H*0.58, d*0.5, w*0.24, H*0.16, 8, glassA);
+    S_(0, Y0+H+3, 0, w*1.08, 8, d*1.08, stone);
+    C_(0, Y0+H+8, 0, w*1.04, 54 + r4*18, d*1.04, roofCol);
+    S_(-w*0.26, Y0+H*0.80, d*0.42, 34, 26, 10, stone2);
+    P_(w*0.3, Y0+H+50, -d*0.24, 7, 34, 7, 0xd3dde9);
+    tree(-w*0.86, -d*0.72, 0.9);
+
+  } else if(L === 4){                            /* 상가주택 — 1층 상가 + 위층 주거 */
+    const w = 146 + r1*16, d = 128 + r2*14, sh = 92;
+    W_(0, Y0+sh/2, 0, w+16, sh, d+8, wallCol);
+    G_(0, Y0+sh*0.56, (d+8)/2, (w+16)*0.86, sh*0.5, 8, glassA);
+    S_(0, Y0+sh+9, 0, w+22, 16, 9, accent);
+    W_(0, Y0+sh+18 + (H-sh-18)/2, 0, w, H-sh-18, d, wallCol);
+    band(Y0+sh+18 + (H-sh-18)*0.5, w*1.02, d*1.02, accent, 8);
+    S_(0, Y0+H+2, 0, w*1.07, 12, d*1.07, stone);
+    S_(0, Y0+H+13, 0, w*0.9, 8, d*0.9, roofCap);
+    P_(w*0.3, Y0+H+27, -d*0.2, 26, 26, 26, 0xe6ecf5);
+
+  } else if(L === 5){                            /* 브런치 카페 — 넓은 통유리 + 옥상 퍼걸러 */
+    const w = 168 + r1*14, d = 106 + r2*12;
+    W_(0, Y0+H/2, 0, w, H, d, wallCol);
+    G_(0, Y0+58, 0, w+8, 104, d+8, glassA);
+    S_(0, Y0+114, 0, w*1.16, 9, d*1.20, stone);
+    band(Y0+H*0.52, w*1.02, d*1.02, accent, 8);
+    band(Y0+H*0.78, w*1.02, d*1.02, mixHex(accent, 0xffffff, 0.4), 7);
+    S_(0, Y0+H+2, 0, w*1.10, 11, d*1.14, stone);
+    S_(0, Y0+H+13, 0, w*0.86, 7, d*0.9, roofCap);
+    P_(-w*0.3, Y0+H+40, d*0.2, 10, 56, 10, 0xf2f6ff);
+    P_( w*0.3, Y0+H+40, d*0.2, 10, 56, 10, 0xf2f6ff);
+    S_(0, Y0+H+70, d*0.2, w*0.72, 6, 72, 0xfaf7f0);
+    S_(0, Y0+H*0.56, d*0.55, w*0.42, 26, 6, accent);
+    tree(-w*0.86, d*0.6, 0.95);
+
+  } else if(L === 6){                            /* 동네 빌라 — 6개 층 띠 + 세로 띠 */
+    const w = 118 + r1*14, d = 104 + r2*12;
+    W_(0, Y0+H/2, 0, w, H, d, wallCol);
+    for(let k=1;k<=5;k++) band(Y0+H*(k/6.2), w*1.02, d*1.02, k%2 ? accent : mixHex(accent,0xffffff,0.45), 7);
+    S_(-w*0.52, Y0+H*0.52, d*0.5, 12, H*0.94, 10, mixHex(accent, 0xffffff, 0.15));
+    S_(w*0.18, Y0+H*0.34, d*0.52, w*0.34, 6, 16, stone);
+    S_(w*0.18, Y0+H*0.66, d*0.52, w*0.34, 6, 16, stone);
+    S_(0, Y0+H+2, 0, w*1.06, 10, d*1.06, stone);
+    S_(0, Y0+H+11, 0, w*0.86, 8, d*0.86, roofCap);
+    P_(w*0.28, Y0+H+26, -d*0.22, 24, 24, 24, 0xe6ecf5);
+    S_(-w*0.26, Y0+H+22, d*0.2, 34, 28, 30, stone2);
+
+  } else if(L === 7){                            /* 근린상가 — 넓고 낮은 상가 블록 */
+    const w = 186 + r1*12, d = 124 + r2*10;
+    W_(0, Y0+H/2, 0, w, H, d, wallCol);
+    G_(0, Y0+60, 0, w+8, 108, d+8, glassA);
+    S_(0, Y0+118, 0, w*1.08, 9, d*1.10, stone);
+    for(let k=1;k<=3;k++) band(Y0+120 + (H-120)*(k/4), w*1.02, d*1.02, accent, 7);
+    S_(0, Y0+H*0.42, d*0.52, w*0.62, 30, 6, mixHex(accent, 0xffffff, 0.3));
+    S_(0, Y0+H+2, 0, w*1.06, 11, d*1.06, stone);
+    S_(0, Y0+H+13, 0, w*0.88, 8, d*0.88, roofCap);
+    P_(w*0.34, Y0+H+44, -d*0.24, 8, 60, 8, 0xd3dde9);
+    S_(w*0.34, Y0+H+60, -d*0.24, 44, 26, 6, accent);
+
+  } else if(L === 8){                            /* 부티크 오피스 — 유리 띠 4줄 */
+    const w = 136 + r1*12, d = 122 + r2*10;
+    W_(0, Y0+H/2, 0, w, H, d, wallCol);
+    G_(0, Y0+36, 0, w+6, 68, d+6, glassA);
+    for(let k=1;k<=4;k++) band(Y0+72 + (H-72)*(k/5.2), w*1.03, d*1.03, glassB, 14);
+    S_(0, Y0+H+2, 0, w*1.05, 12, d*1.05, stone);
+    S_(0, Y0+H+14, 0, w*0.7, 22, d*0.7, stone2);
+    P_(0, Y0+H+52, 0, 5, 56, 5, 0xd3dde9);
+
+  } else if(L === 9){                            /* 주상복합 — 상가 포디움 + 주거 타워 */
+    const pw = 200 + r1*10, pd = 150 + r2*8, ph = 104;
+    const tw = 114 + r1*10, td = 104 + r2*8;
+    W_(0, Y0+ph/2, 0, pw, ph, pd, wallCol);
+    G_(0, Y0+42, pd/2, pw*0.88, 64, 8, glassA);
+    S_(0, Y0+ph+2, 0, pw*1.04, 8, pd*1.04, stone);
+    const th = H - ph - 18;
+    W_(-16, Y0+ph+10+th/2, -6, tw, th, td, wallCol);
+    for(let k=1;k<=3;k++) put(P.solid, -16, Y0+ph+10+th*(k/4.2), -6, tw*1.03, 8, td*1.03, accent);
+    G_(-16, Y0+ph+10+th*0.72, -6 + td*0.5, tw*0.9, th*0.2, 8, glassA);
+    S_(-16, Y0+ph+10+th+2, -6, tw*1.05, 9, td*1.05, stone);
+    S_(-16, Y0+ph+10+th+11, -6, tw*0.6, 14, td*0.6, stone2);
+
+  } else if(L === 10){                           /* 글라스 오피스텔 — 커튼월 타워 */
+    const w = 118 + r1*8, d = 106 + r2*8;
+    W_(0, Y0+30, 0, w+4, 60, d+4, wallCol);
+    G_(0, Y0+60 + (H-60)/2, 0, w, H-60, d, glassB);
+    for(let k=1;k<=5;k++) band(Y0+60 + (H-60)*(k/6), w*1.02, d*1.02, stone, 6);
+    S_(0, Y0+H+2, 0, w*1.05, 11, d*1.05, stone);
+    S_(0, Y0+H+13, 0, w*0.62, 18, d*0.62, stone2);
+    P_(0, Y0+H+44, 0, 4, 40, 4, 0xd3dde9);
+
+  } else if(L === 11){                           /* 기업 사옥 — 로비 + 왕관 블록 + 깃대 */
+    const w = 140 + r1*10, d = 120 + r2*8, base = 46;
+    W_(0, Y0+base/2, 0, w+26, base, d+22, wallCol);
+    G_(0, Y0+base*0.6, (d+22)/2, (w+26)*0.9, base*0.55, 8, glassA);
+    W_(0, Y0+base + (H-base)/2, 0, w, H-base, d, wallCol);
+    G_(0, Y0+H*0.72, 0, w*1.02, (H-base)*0.34, d*1.02, glassB);
+    for(let k=1;k<=3;k++) band(Y0+base + (H-base)*(k/4.5), w*1.03, d*1.03, accent, 8);
+    S_(0, Y0+H+3, 0, w*1.06, 12, d*1.06, stone);
+    S_(0, Y0+H+14, 0, w*0.72, 26, d*0.72, stone2);
+    D_(0, Y0+H+30, 0, w*0.74, 6, d*0.74, goldA);
+    P_(w*0.3, Y0+H+56, d*0.26, 5, 44, 5, 0xd3dde9);
+    S_(w*0.3, Y0+H+66, d*0.26, 26, 16, 3, own.rim);
+
+  } else if(L === 12){                           /* 비즈니스 센터 — 쌍둥이 + 스카이 브리지 */
+    const ph = 106, tw = 80, td = 94;
+    W_(0, Y0+ph/2, 0, 180, ph, 138, wallCol);
+    G_(0, Y0+48, 73, 178, 68, 8, glassA);
+    S_(0, Y0+ph+2, 0, 200, 8, 150, stone);
+    const th = H - ph - 24;
+    for(const sx of [-52, 52]){
+      W_(sx, Y0+ph+10+th/2, 0, tw, th, td, wallCol);
+      for(let k=1;k<=3;k++) put(P.solid, sx, Y0+ph+10+th*(k/4.2), 0, tw*1.04, 7, td*1.04, accent);
+      S_(sx, Y0+ph+10+th+2, 0, tw*1.08, 9, td*1.08, stone);
+      D_(sx, Y0+ph+10+th+11, 0, tw*0.34, 10, td*0.34, goldA);
+      P_(sx, Y0+ph+10+th+32, 0, 4, 34, 4, goldB);
+    }
+    S_(0, Y0+ph+10+th*0.55, 0, 118, 26, 58, stone2);
+    G_(0, Y0+ph+10+th*0.55, 29.5, 102, 22, 6, glassA);
+
+  } else if(L === 13){                           /* 스카이 테라스 — 3단 계단식 */
+    const t1w = 176, t1d = 146, t1h = H*0.38;
+    const t2w = 142, t2d = 120, t2h = H*0.32;
+    const t3w = 102, t3d = 92,  t3h = H - t1h - t2h - 18;
+    W_(0, Y0+t1h/2, 0, t1w, t1h, t1d, wallCol);
+    G_(0, Y0+52, t1d/2, t1w*0.88, 76, 8, glassA);
+    for(let k=1;k<=2;k++) put(P.solid, 0, Y0+t1h*(k/3), 0, t1w*1.03, 7, t1d*1.03, accent);
+    S_(0, Y0+t1h+3, 0, t1w*1.14, 8, t1d*1.14, stone);
+    S_(0, Y0+t1h+14, t1d*0.53, t1w*1.10, 10, 5, stone2);
+    W_(0, Y0+t1h+8+t2h/2, 0, t2w, t2h, t2d, wallCol);
+    for(let k=1;k<=2;k++) put(P.solid, 0, Y0+t1h+8+t2h*(k/3), 0, t2w*1.03, 7, t2d*1.03, mixHex(accent,0xffffff,0.3));
+    S_(0, Y0+t1h+8+t2h+3, 0, t2w*1.16, 8, t2d*1.16, stone);
+    W_(0, Y0+t1h+t2h+16+t3h/2, 0, t3w, t3h, t3d, wallCol);
+    G_(0, Y0+t1h+t2h+16+t3h*0.62, 0, t3w*1.02, t3h*0.42, t3d*1.02, glassB);
+    S_(0, Y0+H+2, 0, t3w*1.10, 10, t3d*1.10, stone);
+    D_(0, Y0+H+10, 0, t3w*0.5, 10, t3d*0.5, goldA);
+    P_(0, Y0+H+28, 0, 4, 26, 4, goldB);
+    tree(-112, 100, 0.85);
+
+  } else if(L === 14){                           /* 트윈 타워 — 쌍둥이 + 유리 포디움 */
+    const ph = 80, tw = 86, td = 94;
+    G_(0, Y0+ph/2, 0, 186, ph, 134, glassB);
+    S_(0, Y0+ph+1, 0, 200, 8, 148, stone);
+    const th = H - ph - 28;
+    for(const sx of [-50, 50]){
+      W_(sx, Y0+ph+8+th/2, 0, tw, th, td, wallCol);
+      for(let k=1;k<=4;k++) put(P.solid, sx, Y0+ph+8+th*(k/5.2), 0, tw*1.04, 7, td*1.04, accent);
+      G_(sx, Y0+ph+8+th*0.72, 0, tw*1.02, th*0.3, td*1.02, glassB);
+      S_(sx, Y0+ph+8+th+2, 0, tw*1.08, 10, td*1.08, stone);
+      D_(sx, Y0+ph+8+th+12, 0, tw*0.36, 12, td*0.36, goldA);
+      P_(sx, Y0+ph+8+th+34, 0, 4, 34, 4, goldB);
+    }
+    S_(0, Y0+ph+8+th*0.58, 0, 118, 24, 54, stone2);
+    G_(0, Y0+ph+8+th*0.58, 27, 104, 20, 6, glassA);
+
+  } else if(L === 15){                           /* 랜드마크 호텔 — 캐노피 + 금색 왕관 + 안테나 */
+    const w = 130 + r1*10, d = 118 + r2*8;
+    W_(0, Y0+H/2, 0, w, H, d, wallCol);
+    G_(0, Y0+52, 0, w+10, 88, d+10, glassA);
+    S_(0, Y0+96, 0, w*1.26, 9, d*1.26, stone);
+    for(let k=1;k<=4;k++) band(Y0+H*(0.22 + k*0.16), w*1.02, d*1.02, accent, 7);
+    G_(0, Y0+H*0.82, 0, w*1.012, H*0.22, d*1.012, glassB);
+    S_(0, Y0+H+3, 0, w*1.08, 12, d*1.08, stone);
+    D_(0, Y0+H+13, 0, w*0.66, 16, d*0.66, goldA);
+    P_(0, Y0+H+40, 0, 5, 44, 5, goldB);
+    D_(0, Y0+H+62, 0, 13, 13, 13, goldB);
+    W_(w*0.62, Y0+70, d*0.2, 54, 140, 84, wallCol);
+    S_(w*0.62, Y0+142, d*0.2, 58, 8, 88, roofCap);
+
+  } else if(L === 16){                           /* 다이아몬드 타워 — 좁아지는 몸체 + 보석 왕관 */
+    const w = 140 + r1*10, d = 122 + r2*8;
+    const h1 = H*0.22, h2 = H*0.30, h3 = H*0.34;
+    W_(0, Y0+h1/2, 0, w, h1, d, wallCol);
+    G_(0, Y0+h1+h2/2, 0, w*0.88, h2, d*0.88, glassB);
+    S_(0, Y0+h1+h2+2, 0, w*0.94, 9, d*0.94, stone);
+    G_(0, Y0+h1+h2+h3/2+6, 0, w*0.68, h3, d*0.68, glassA);
+    for(let k=1;k<=3;k++) band(Y0+h1+h2+h3*(k/4)+6, w*0.70, d*0.70, stone, 6);
+    for(const sx of [-1, 1]){
+      D_(sx*w*0.36, Y0+h1+h2+34, 0, 12, 62, 12, goldA);
+      D_(sx*w*0.26, Y0+h1+h2+10, 0, 10, 24, 10, goldB);
+    }
+    D_(0, Y0+h1+h2+h3+4, 0, w*0.58, 8, d*0.58, goldB);
+    C_(0, Y0+h1+h2+h3+8+38, 0, w*0.5, 76, d*0.5, goldA);
+    P_(0, Y0+h1+h2+h3+8+86, 0, 4, 30, 4, goldB);
+
+  } else if(L === 17){                           /* 스카이 라운지 — 상층 유리 + 튀어나온 전망 데크 */
+    const w = 120 + r1*8, d = 110 + r2*8;
+    W_(0, Y0+H/2, 0, w, H, d, wallCol);
+    G_(0, Y0+H*0.66, 0, w*1.015, H*0.34, d*1.015, glassB);
+    for(let k=1;k<=4;k++) band(Y0+H*(k/6.4), w*1.03, d*1.03, accent, 7);
+    S_(0, Y0+H*0.86, 0, w*1.66, 10, d*1.66, stone);
+    G_(0, Y0+H*0.90, 0, w*1.34, 46, d*1.34, glassA);
+    D_(0, Y0+H*0.86+15, 0, w*1.64, 6, d*1.64, goldA);
+    S_(0, Y0+H+2, 0, w*1.02, 11, d*1.02, stone);
+    S_(0, Y0+H+13, 0, w*0.5, 22, d*0.5, stone2);
+    P_(0, Y0+H+48, 0, 4, 44, 4, 0xd3dde9);
+
+  } else if(L === 18){                           /* 메가 타워 — 3단 세트백 */
+    const t1h = H*0.36, t2h = H*0.32, t3h = H - t1h - t2h - 20;
+    W_(0, Y0+t1h/2, 0, 170, t1h, 140, wallCol);
+    for(let k=1;k<=3;k++) put(P.solid, 0, Y0+t1h*(k/4), 0, 174, 7, 144, accent);
+    G_(0, Y0+46, 75, 168, 66, 8, glassA);
+    S_(0, Y0+t1h+2, 0, 190, 9, 158, stone);
+    W_(0, Y0+t1h+8+t2h/2, 0, 156, t2h, 132, wallCol);
+    for(let k=1;k<=2;k++) put(P.solid, 0, Y0+t1h+8+t2h*(k/3), 0, 160, 7, 136, mixHex(accent,0xffffff,0.3));
+    S_(0, Y0+t1h+8+t2h+2, 0, 162, 9, 138, stone);
+    W_(0, Y0+t1h+t2h+14+t3h/2, 0, 128, t3h, 112, wallCol);
+    G_(0, Y0+t1h+t2h+14+t3h*0.58, 0, 130, t3h*0.44, 114, glassB);
+    S_(0, Y0+H+2, 0, 132, 12, 116, stone);
+    D_(0, Y0+H+13, 0, 128, 8, 112, goldA);
+    D_(0, Y0+H+21, 0, 90, 8, 80, goldB);
+    P_(-40, Y0+H+40, 0, 5, 30, 5, goldB);
+    P_( 40, Y0+H+40, 0, 5, 30, 5, goldB);
+
+  } else if(L === 19){                           /* 크라운 스파이어 — 금 기둥 왕관 + 첨탑 */
+    const w = 126 + r1*10, d = 114 + r2*8;
+    W_(0, Y0+H/2, 0, w, H, d, wallCol);
+    G_(0, Y0+H*0.5, 0, w*1.015, H*0.5, d*1.015, glassB);
+    for(let k=1;k<=5;k++) band(Y0+H*(k/7), w*1.03, d*1.03, accent, 7);
+    S_(0, Y0+H+2, 0, w*1.10, 12, d*1.10, stone);
+    for(const [sx, sz] of [[-1,-1],[1,-1],[-1,1],[1,1]]) D_(sx*w*0.42, Y0+H+46, sz*d*0.42, 14, 68, 14, goldA);
+    D_(0, Y0+H+86, 0, w*0.96, 10, d*0.96, goldA);
+    D_(0, Y0+H+96, 0, w*0.5, 12, d*0.5, goldB);
+    P_(0, Y0+H+140, 0, 6, 90, 6, goldB);
+    D_(0, Y0+H+188, 0, 16, 16, 16, goldB);
+
+  } else {                                       /* Lv.20 수원 그랜드 타워 */
+    const pw = 200 + r1*8, pd = 162 + r2*6, ph = 64;
+    S_(0, Y0+ph/2, 0, pw, ph, pd, stone2);
+    G_(0, Y0+ph*0.5, pd/2, pw*0.9, ph*0.7, 8, glassA);
+    G_(0, Y0+ph*0.5, -pd/2, pw*0.9, ph*0.7, 8, glassA);
+    S_(0, Y0+ph+2, 0, pw*0.92, 8, pd*0.92, stone);
+    const tw = 132, td = 118, th = H - ph - 22;
+    G_(0, Y0+ph+10+th/2, 0, tw, th, td, glassB);
+    for(let k=1;k<=5;k++) band(Y0+ph+10+th*(k/6.2), tw*1.03, td*1.03, goldA, 8);
+    for(const [sx, sz] of [[-1,-1],[1,-1],[-1,1],[1,1]]) D_(sx*tw*0.5, Y0+ph+10+th*0.55, sz*td*0.5, 10, th*1.1, 10, stone);
+    S_(0, Y0+ph+10+th+4, 0, tw*1.14, 14, td*1.14, stone);
+    D_(0, Y0+ph+10+th+20, 0, tw*0.9, 16, td*0.9, goldA);
+    S_(0, Y0+ph+10+th+33, 0, tw*0.56, 26, td*0.56, stone2);
+    D_(0, Y0+ph+10+th+53, 0, tw*0.58, 8, td*0.58, goldB);
+    P_(-26, Y0+ph+10+th+96, 0, 6, 66, 6, goldB);
+    P_( 26, Y0+ph+10+th+96, 0, 6, 66, 6, goldB);
+    D_(-26, Y0+ph+10+th+132, 0, 13, 13, 13, goldB);
+    D_( 26, Y0+ph+10+th+132, 0, 13, 13, 13, goldB);
+  }
+}
+
 function partsFor(t){
   const c = tileCenter(t.c, t.r);
   const b = LL(c.lng, c.lat, 0);
-  const P = { solid:[], wall:[], roof:[], leaf:[], pole:[] };
+  const P = { solid:[], wall:[], glass:[], gold:[], roof:[], leaf:[], pole:[] };
   const r1 = hash(t.c,t.r,51), r2 = hash(t.c,t.r,52), r3 = hash(t.c,t.r,53), r4 = hash(t.c,t.r,55);
   const ry = (hash(t.c,t.r,54) - 0.5) * 0.10;
   const put = (arr, x,y,z,w,h,d,color) => arr.push({ x:b.x+x, y, z:b.z+z, w,h,d, ry, color });
@@ -1340,10 +1699,6 @@ function partsFor(t){
   put(P.solid, 0, 0.85, 0, 268, 1.7, 268, own.rim);
   put(P.solid, 0, 2.1, 0, 250, 2.2, 250, own.yard);
 
-  const roofCol = pick(own.roofs, r2);
-  const wallCol = mixHex(pick(WALLS, r1), own.wall, 0.40);
-  const accent  = shadeHex(roofCol, 0.70);
-
   /* 땅만 산 상태 — 깃발과 자재 더미 */
   if(t.lvl === 0){
     put(P.pole, 0, 2.4 + 55, 0, 8, 110, 8, 0xf2f6ff);
@@ -1354,40 +1709,7 @@ function partsFor(t){
     return P;
   }
 
-  if(t.lvl === 1){
-    const w = 132 + r1*30, d = 126 + r2*28, h = 152 + r1*52;
-    const ox = (r2-0.5)*18, oz = (r3-0.5)*18;
-    put(P.wall,  ox, 2.4 + h/2, oz, w, h, d, wallCol);
-    put(P.solid, ox, 2.4 + h*0.22, oz, w*1.02, 7, d*1.02, mixHex(wallCol, 0xa9c6ea, 0.35));
-    put(P.solid, ox, 2.4 + h + 3, oz, w*1.07, 7, d*1.07, 0xfffdf8);
-    put(P.roof,  ox, 2.4 + h + 7, oz, w*1.03, 44 + r4*26, d*1.03, roofCol);
-    put(P.solid, ox + w*0.26, 2.4 + h + 30, oz - d*0.18, 14, 28, 14, 0xdfc9b2);
-    if(r3 > 0.5){
-      put(P.wall,  ox - w*0.66, 2.4 + 26, oz + d*0.26, 58, 52, 54, wallCol);
-      put(P.roof,  ox - w*0.66, 2.4 + 52, oz + d*0.26, 64, 26, 60, roofCol);
-    } else {
-      treeParts(P, b.x, b.z, ox - w*0.7, oz + d*0.34, 0.95);
-    }
-  } else if(t.lvl === 2){
-    const w = 124 + r1*26, d = 118 + r2*24, h = 208 + r2*78;
-    const ox = (r2-0.5)*14, oz = (r3-0.5)*14;
-    put(P.wall,  ox, 2.4 + h/2, oz, w, h, d, wallCol);
-    put(P.solid, ox, 2.4 + h*0.34, oz, w*1.025, 9, d*1.025, accent);
-    put(P.solid, ox, 2.4 + h*0.63, oz, w*1.025, 7, d*1.025, mixHex(accent, 0xffffff, 0.45));
-    put(P.solid, ox, 2.4 + h + 4, oz, w*1.06, 9, d*1.06, 0xfffdf8);
-    put(P.solid, ox, 2.4 + h + 15, oz, w*0.94, 10, d*0.94, roofCol);
-    put(P.solid, ox + w*0.2, 2.4 + h + 26, oz - d*0.16, 40, 14, 34, 0xe9eef6);
-    put(P.pole,  ox + w*0.2, 2.4 + h + 44, oz - d*0.16, 22, 22, 22, 0xc9d7e6);
-    if(r4 > 0.62) treeParts(P, b.x, b.z, -88, 82, 1.0);
-  } else {
-    const w = 112 + r1*22, d = 106 + r2*20, h = 316 + r2*96;
-    put(P.wall,  0, 2.4 + h/2, 0, w, h, d, wallCol);
-    for(let k=1;k<=3;k++) put(P.solid, 0, 2.4 + h*(k/3.9), 0, w*1.022, 7, d*1.022, accent);
-    put(P.solid, 0, 2.4 + h + 5, 0, w*1.06, 10, d*1.06, 0xfffdf8);
-    put(P.solid, 0, 2.4 + h + 15, 0, w*0.9, 12, d*0.9, roofCol);
-    put(P.solid, 0, 2.4 + h + 28, 0, w*0.36, 14, d*0.36, 0xe2e9f3);
-    put(P.pole,  0, 2.4 + h + 43, 0, 5, 30, 5, 0xd3dde9);
-  }
+  tierBuilding(P, put, b, t, own, cls, [r1, r2, r3, r4]);
   return P;
 }
 
@@ -1415,13 +1737,8 @@ const easeOutBack = (x) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Ma
 function writeTile(t){
   if(!t.parts) t.parts = partsFor(t);
   const g = t.grow >= 1 ? 1 : Math.max(0.02, easeOutBack(clamp(t.grow, 0, 1)));
-  const b = { solid: t.slot * K.solid, wall: t.slot * K.wall, roof: t.slot * K.roof, leaf: t.slot * K.leaf, pole: t.slot * K.pole };
-  writeInst(INST.solid, t.parts.solid, b.solid, g);
-  writeInst(INST.wall,  t.parts.wall,  b.wall,  g);
-  writeInst(INST.roof,  t.parts.roof,  b.roof,  g);
-  writeInst(INST.leaf,  t.parts.leaf,  b.leaf,  g);
-  writeInst(INST.pole,  t.parts.pole,  b.pole,  g);
-  for(const k of ['solid','wall','roof','leaf','pole']){
+  for(const k of KINDS) writeInst(INST[k], t.parts[k], t.slot * K[k], g);
+  for(const k of KINDS){
     INST[k].instanceMatrix.needsUpdate = true;
     if(INST[k].instanceColor) INST[k].instanceColor.needsUpdate = true;
   }
@@ -1446,7 +1763,7 @@ function rebuildShadows(){
     if(!hasB){ instShadow.setMatrixAt(t.slot, _zeroM); continue; }
     const c = tileCenter(t.c, t.r);
     const p = LL(c.lng, c.lat, 0);
-    const hgt = t.lvl === 1 ? 140 : t.lvl === 2 ? 280 : t.lvl === 3 ? 380 : 120;
+    const hgt = t.owner ? (BLD_H[clamp(t.lvl, 0, MAX_LV)] || 120) : 120;
     m.makeTranslation(p.x - hgt*0.14, t.owner ? 3.35 : 2.05, p.z - hgt*0.09);
     sc.makeScale(t.owner ? 250 : 190, t.owner ? 250 : 190, 1);
     m.multiply(rx).multiply(sc);
@@ -1780,7 +2097,10 @@ function secsToAfford(cost){
 function affordNote(cost){
   const s = secsToAfford(cost);
   if(s === 0) return '';
-  return s === Infinity ? ' · 현금 부족' : ` · ${s}초 뒤 가능`;
+  if(s === Infinity) return ' · 현금 부족';
+  if(s >= 3600) return ` · ${(s/3600).toFixed(1)}시간 뒤 가능`;
+  if(s >= 90) return ` · ${Math.ceil(s/60)}분 뒤 가능`;
+  return ` · ${s}초 뒤 가능`;
 }
 
 function statHTML(k, v, unit){
@@ -1822,10 +2142,10 @@ function renderSheet(){
   let title = '', sub = '';
   if(isMine){
     title = t.lvl > 0 ? `내 땅 · ${BLDS[t.lvl].icon} ${BLDS[t.lvl].name}` : '내 땅 · 건물 없음';
-    sub = `${d.name} · ${t.grade}구역 · 레벨 ${t.lvl}/${MAX_LV}`;
+    sub = `${d.name} · ${t.grade}구역 · Lv.${t.lvl}/${MAX_LV}`;
   } else if(isRival){
     title = `${ownerName}님 땅`;
-    sub = `${d.name} · ${t.grade}구역 · 지금 인수할 수 있어요`;
+    sub = `${d.name} · ${t.grade}구역 · ${BLDS[t.lvl] ? BLDS[t.lvl].name + ' ' : ''}Lv.${t.lvl}/${MAX_LV}`;
   } else if(isShield){
     title = `${ownerName}님 땅`;
     sub = `${d.name} · ${t.grade}구역 · 🛡 보호 ${protMins(t)}분 남음`;
@@ -1836,6 +2156,13 @@ function renderSheet(){
   html += `<div class="shead">
     <div><div class="stitle">${isStarter ? '<em class="step">1/2</em>' : ''}${title}</div><div class="ssub">${sub}</div></div>
     <div class="tier ${t.grade}">${t.grade}</div></div>`;
+
+  /* 단계 막대 — 20칸 중 지금 어디인지 */
+  if(t.owner){
+    let seg = '';
+    for(let i=1;i<=MAX_LV;i++) seg += `<i class="${i <= t.lvl ? 'on' : ''}"></i>`;
+    html += `<div class="lvlbar${t.lvl >= MAX_LV ? ' max' : ''}">${seg}</div>`;
+  }
 
   /* 붙은 보너스 — 한 줄 칩으로 깔끔하게 */
   const chips = [];
@@ -1893,10 +2220,11 @@ function renderSheet(){
     const lack = cash < nx.cost;
     html += `<div class="btns"><button class="btn ${lack?'locked':'primary'}" ${lack?'disabled':''} data-act="build">
       ${t.lvl === 0 && S.myCount === 1 ? '<em class="step" style="margin-right:5px">2/2</em>' : ''}건물 올리기 <span style="font-size:11px;opacity:.8">Lv.${t.lvl+1}</span>
-      <small>${lack ? '현금 부족' + affordNote(nx.cost) : `${nx.icon} ${nx.name} · ${fmtShort(nx.cost)}원 · +${Math.round(tileIncomeWith(t, t.lvl+1, MY.id)).toLocaleString()}원/초`}</small>
+      <small>${lack ? `${nx.icon} ${nx.name} · ${fmtShort(nx.cost)}원 · 현금 부족` + affordNote(nx.cost) : `${nx.icon} ${nx.name} · ${fmtShort(nx.cost)}원 · +${Math.round(tileIncomeWith(t, t.lvl+1, MY.id)).toLocaleString()}원/초`}</small>
     </button></div>`;
   } else if(isMine){
-    html += `<div class="btns"><button class="btn locked" disabled>최고 레벨이에요<small>Lv.${MAX_LV} · +${Math.round(tileIncome(t)).toLocaleString()}원/초</small></button></div>`;
+    html += `<div class="btns"><button class="btn locked" disabled>🏆 최고 레벨 달성 (Lv.${MAX_LV})
+      <small>${BLDS[MAX_LV].icon} ${BLDS[MAX_LV].name} · +${Math.round(tileIncome(t)).toLocaleString()}원/초</small></button></div>`;
   } else if(isRival){
     if(S.myCount < 3){
       html += `<div class="btns"><button class="btn locked" disabled>🔒 땅 3칸을 모으면 인수할 수 있어요<small>지금 ${S.myCount}칸 · 인수하면 10분 보호</small></button></div>`;
@@ -2898,6 +3226,20 @@ window.__threeInfo = () => {
            geom:r.info.memory.geometries, tex:r.info.memory.textures, progs:r.info.programs.length };
 };
 window.__3d = { scene, INST, instShadow, S, THREE, tiles: S.tileArr };
+/* 배포 전 점검용 — 20단계 모든 모양의 부품 수가 InstancedMesh 한도 안에 드는지 */
+window.__3dAudit = () => {
+  const max = {}; for(const k of KINDS) max[k] = 0;
+  let worst = 0;
+  for(let L = 1; L <= MAX_LV; L++){
+    const fake = { k:'8,8', c:8, r:8, owner:MY.id, ownerName:MY.name, lvl:L, protectedUntil:0, nv:0.9, grow:1, parts:null, slot:0, _cls:'me' };
+    const P = partsFor(fake);
+    for(const k of KINDS){ if(P[k].length > max[k]){ max[k] = P[k].length; worst = L; } }
+  }
+  return { K, max, worstLevel: worst,
+           names: BLDS.slice(1).map(b => b.name),
+           cost: BLDS.slice(1).map(b => b.cost), rent: BLDS.slice(1).map(b => b.rent),
+           overflow: KINDS.filter(k => max[k] > K[k]) };
+};
 window.__pickDebug = (px, py) => {
   const can = map.getCanvas();
   const w = can.clientWidth || 1, h = can.clientHeight || 1;
@@ -2927,7 +3269,7 @@ window.__game = {
 };
 window.__world = {
   net: NET, me: MY, srvNow, rankingRows, reclaimInactive, pushMe, saveName, openRank,
-  closeModal, beginOnboarding, centerOnMine,
+  closeModal, beginOnboarding, centerOnMine, goSolo, BLDS, BLD_H,
   lmOf, hotSet, tileIncomeWith, takeoverCost, protLeft, protMins, ownCls, options: { MAX_LV, PROT_MS, RECLAIM_MS },
 };
 </script>

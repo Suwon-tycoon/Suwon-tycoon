@@ -159,6 +159,50 @@
   #compass.on{opacity:1;pointer-events:auto;transform:none}
   #compass:active{transform:scale(.94)}
   #compass svg{width:22px;height:22px;display:block}
+
+  /* ---------- 참가자 · 순위 ---------- */
+  .cash .sub{pointer-events:auto;cursor:pointer}
+  .cash .sub .caret{font-size:12px;color:rgba(255,255,255,.45);margin-left:auto;font-weight:900;line-height:1}
+  .chip.name{pointer-events:auto;background:rgba(255,255,255,.95);color:#0b1220;font-weight:900;max-width:126px}
+  .chip.name b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chip.name i{font-style:normal;opacity:.35;font-weight:900;margin-left:2px}
+  .chip.live{font-size:9.5px;letter-spacing:.01em;color:#0e6b45;background:rgba(234,255,245,.95)}
+  .chip.live.off{color:#8a4b00;background:rgba(255,244,225,.96)}
+
+  /* ---------- 순위 · 이름 모달 ---------- */
+  .modal{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;background:rgba(6,14,28,.42);opacity:0;pointer-events:none;transition:opacity .18s}
+  .modal.center{align-items:center;justify-content:center;padding:0 16px}
+  .modal.center .msheet{border-radius:20px;padding-bottom:16px;max-width:420px}
+  .modal.on{opacity:1;pointer-events:auto}
+  .msheet{width:100%;background:linear-gradient(180deg,#ffffff,#fdfbf5);border-radius:22px 22px 0 0;padding:7px 14px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -18px 40px rgba(6,20,40,.35);transform:translateY(16px);transition:transform .2s ease}
+  .modal.on .msheet{transform:none}
+  .grab{width:38px;height:4px;border-radius:3px;background:#d7dce4;margin:0 auto 9px}
+  .mhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px}
+  .mhead b{font-size:16px;font-weight:900;letter-spacing:-.03em}
+  .mhead .x{border:0;background:#eef1f6;color:#42536b;font-family:inherit;font-size:11.5px;font-weight:900;border-radius:9px;padding:6px 10px}
+  .msub{font-size:10.5px;color:var(--muted);font-weight:700;margin-top:3px}
+  .rlist{margin-top:9px;display:flex;flex-direction:column;gap:5px;max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch}
+  .rrow{display:flex;align-items:center;gap:7px;background:#f5f7fb;border-radius:11px;padding:7px 9px;font-size:12px;font-weight:800}
+  .rrow.me{background:linear-gradient(150deg,#e8f1ff,#dbe9ff);box-shadow:inset 0 0 0 1.5px #9dc2ff}
+  .rrow .rk{width:20px;text-align:center;font-size:12px;font-weight:900;color:#7b8798;flex:0 0 auto}
+  .rrow .rk.m1{color:#d59400} .rrow .rk.m2{color:#7c8798} .rrow .rk.m3{color:#b06b2a}
+  .rrow .rn{flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px;min-width:0}
+  .rrow .rn em{font-style:normal;font-size:8.5px;font-weight:900;color:#1755c9;background:#d7e6ff;border-radius:5px;padding:1px 4px}
+  .rrow .rn s{text-decoration:none;font-size:9px;color:#8894a6;font-weight:800}
+  .rrow .rv{font-size:11px;font-weight:900;color:#0b7a4f;white-space:nowrap;flex:0 0 auto}
+  .rrow .rt{font-size:9.5px;font-weight:800;color:#5b6b80;white-space:nowrap;flex:0 0 auto;width:34px;text-align:right}
+  .rfoot{margin-top:8px}
+  .namebox{display:flex;gap:7px;margin-top:10px}
+  .namebox input{flex:1 1 auto;min-width:0;border:1.5px solid #dfe5ee;border-radius:12px;padding:11px 12px;font-family:inherit;font-size:15px;font-weight:800;color:#0b1220;background:#fff;outline:none}
+  .namebox input:focus{border-color:#7aa9ff;box-shadow:0 0 0 3px rgba(47,127,246,.12)}
+  .namebox button{flex:0 0 auto;border:0;border-radius:12px;background:linear-gradient(150deg,#ffb733,#f08a00);color:#3a2300;font-family:inherit;font-size:14px;font-weight:900;padding:0 20px}
+
+  /* 시트 보너스 칩 */
+  .bonus{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+  .bonus .b{font-size:9.5px;font-weight:900;border-radius:7px;padding:3px 7px;background:#eef2f8;color:#41536b}
+  .bonus .b.hot{background:linear-gradient(150deg,#ffe08a,#ffc247);color:#4a3300}
+  .bonus .b.lm{background:linear-gradient(150deg,#dfe9ff,#c9dbff);color:#1d3f7a}
+  .bonus .b.sh{background:#e3faf0;color:#0b6b47}
 </style>
 </head>
 <body>
@@ -169,13 +213,16 @@
   <div class="cash">
     <div class="lb"><span class="coin"></span>보유현금</div>
     <div class="amt"><span id="cashAmt">500.0만</span><small>원</small></div>
-    <div class="sub">
+    <div class="sub" id="statRow" role="button" aria-label="실시간 순위 보기">
       <span class="gain">＋<b id="incAmt">0</b>원/초</span>
       <span class="sep"></span>
       <span class="lands" id="landAmt">내 땅 0칸</span>
+      <span class="caret">›</span>
     </div>
   </div>
   <div class="side">
+    <button class="chip name" id="nameChip" aria-label="참가자 이름 바꾸기"><b id="nameTxt">수원시민</b><i>✎</i></button>
+    <div class="chip live" id="liveChip">🌐 연결 중</div>
     <div class="chip gold" id="hotChip" hidden>🔥 핫스팟 ×2</div>
   </div>
 </div>
@@ -200,6 +247,25 @@
 <div id="fx"></div>
 <div id="toast"></div>
 
+<div class="modal" id="rankModal" aria-hidden="true">
+  <div class="msheet">
+    <div class="grab"></div>
+    <div class="mhead"><b>🏆 실시간 순위</b><button class="x" data-close="rankModal">닫기</button></div>
+    <div class="msub" id="rankSub">초당 수익 순 · 3일 미접속 땅은 자동으로 빈 땅이 돼요</div>
+    <div class="rlist" id="rankList"></div>
+    <div class="rfoot" id="rankMe"></div>
+  </div>
+</div>
+
+<div class="modal center" id="nameModal" aria-hidden="true">
+  <div class="msheet">
+    <div class="grab"></div>
+    <div class="mhead"><b>참가자 이름</b><button class="x" data-close="nameModal">닫기</button></div>
+    <div class="msub">순위표에 이 이름으로 보여요 · 1~12자</div>
+    <div class="namebox"><input id="nameInput" maxlength="12" placeholder="수원시민" autocomplete="off" /><button id="nameSave">저장</button></div>
+  </div>
+</div>
+
 <script type="module">
 import * as THREE from 'three';
 
@@ -210,6 +276,25 @@ const PRM = new URLSearchParams(location.search);
 const num = (k, d) => (PRM.has(k) ? parseFloat(PRM.get(k)) : d);
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* =========================================================================
+   0-b. 참가자 정체성 — 브라우저에 유지되는 로컬 ID + 바꿀 수 있는 이름
+   ========================================================================= */
+const PID_KEY = 'suwon3d-pid', NAME_KEY = 'suwon3d-name';
+function makePid(){
+  const A = 'abcdefghijkmnpqrstuvwxyz23456789';
+  let s = '';
+  for(let i=0;i<10;i++) s += A[Math.floor(Math.random()*A.length)];
+  return 'p_' + s;
+}
+const MY = { id:'', name:'수원시민', nameSet:false };
+try{
+  MY.id = localStorage.getItem(PID_KEY) || '';
+  const nm = localStorage.getItem(NAME_KEY) || '';
+  if(nm){ MY.name = nm; MY.nameSet = true; }
+}catch(e){}
+if(!/^p_[a-z0-9]{6,}$/.test(MY.id)) MY.id = makePid();
+try{ localStorage.setItem(PID_KEY, MY.id); }catch(e){}
 
 const ORIGIN = [num('cx', 127.0385), num('cy', 37.2680)];
 const M_LAT = 111319.5;
@@ -249,6 +334,7 @@ const idx = (lon, lat) => ({ col: Math.floor((lon - LON0) / DLON), row: Math.flo
 const tileCenter = (col, row) => ({ lng: LON0 + (col + 0.5) * DLON, lat: LAT0 - (row + 0.5) * DLAT });
 const keyOf = (row, col) => row + ',' + col;
 const inGrid = (r, c) => r >= 0 && r < ROWS && c >= 0 && c < COLS;
+const NEIGH5 = [[0,0],[-1,0],[1,0],[0,-1],[0,1]];
 
 function tilePolygon(col, row, inset){
   const k = (inset === undefined ? 0.075 : inset);
@@ -295,11 +381,22 @@ const apt = idx(127.0358, 37.2580);
 const aptSet = new Set();
 for(let r=0;r<3;r++) for(let c=0;c<2;c++) aptSet.add(keyOf(apt.row+r, apt.col+c));
 
-const exclSet = new Set();       // 빅버드 · 수원시청 자리
+const exclSet = new Set();       // 빅버드 · 수원시청 자리 (사고팔 수 없는 땅)
+const bbSet = new Set(), chhSet = new Set();
 const bb = idx(127.0364, 37.2864);
-for(let r=-1;r<=1;r++) for(let c=-1;c<=1;c++) exclSet.add(keyOf(bb.row+r, bb.col+c));
+for(let r=-1;r<=1;r++) for(let c=-1;c<=1;c++){ const k = keyOf(bb.row+r, bb.col+c); bbSet.add(k); exclSet.add(k); }
 const chh = idx(127.0287, 37.2636);
-for(let r=-1;r<=1;r++) for(let c=-1;c<=1;c++) exclSet.add(keyOf(chh.row+r, chh.col+c));
+for(let r=-1;r<=1;r++) for(let c=-1;c<=1;c++){ const k = keyOf(chh.row+r, chh.col+c); chhSet.add(k); exclSet.add(k); }
+
+/* 랜드마크 — 부지는 매입 대상이 아니고, 바로 옆 칸은 수익 ×2 */
+const LANDMARKS = [
+  { name:'삼성 디지털시티', short:'삼성', keys: samSet },
+  { name:'빅버드', keys: bbSet },
+  { name:'수원시청', keys: chhSet },
+  { name:'아파트대단지', keys: aptSet },
+];
+const lmOf = new Map();          // 칸키 → 랜드마크 이름 (인접 칸만)
+const LM_MULT = 2;
 
 const HOT_POINTS = [{ lng:127.0448, lat:37.2712 }, { lng:127.0322, lat:37.2728 }];
 
@@ -330,6 +427,10 @@ const S = {
   myCount: 0,
   stage: 0,
   loadedFromSave: false,
+  netMode: 'connecting',   // connecting | live | solo
+  players: {},
+  savedMine: [], savedTs: 0, savedPid: '',
+  centered: false,
 };
 const hotSet = new Set();
 
@@ -359,23 +460,11 @@ function buildWorld(){
       const jitter = 0.9 + hash(col, row, 61) * 0.2;
       const price = Math.round(GRADE[grade].base * jitter / 10000) * 10000;
 
-      // 경쟁 구역 배치
-      let owner = null;
-      let best = null, bestD = 99;
-      for(const z of ZONES){
-        const dd = Math.hypot((col - z.c) * 0.9, row - z.r);
-        if(dd < bestD){ bestD = dd; best = z; }
-      }
-      if(best){
-        const edge = 1 - bestD / (best.rad + 0.001);
-        const p = 0.30 + 0.60 * Math.max(0, Math.min(1, edge));
-        if(hash(col, row, 7) < p) owner = best.o;
-        if(!owner && hash(col, row, 11) < 0.12) owner = hash(col, row, 23) < 0.5 ? 'rival' : 'shield';
-      }
-      const lvHash = hash(col, row, 33);
-      const lt = { k, r:row, c:col, i:i++, d, grade, price, owner,
-                   lvl: owner ? (lvHash < 0.42 ? 1 : (lvHash < 0.80 ? 2 : 3)) : 0,
-                   nv: hash(col, row, 107), grow: 1, parts: null, slot: 0 };
+      /* 처음에는 모두 빈 땅 — 소유권은 실시간 세계(/suwon_world_test/tiles)가 정한다.
+         혼자 플레이로 떨어질 때만 soloWorld()가 경쟁 땅을 깔아 준다. */
+      const lt = { k, r:row, c:col, i:i++, d, grade, price,
+                   owner:null, ownerName:'', lvl:0, protectedUntil:0, updatedAt:0,
+                   nv: hash(col, row, 107), grow: 1, parts: null, slot: 0, _cls: null };
       S.tiles.set(k, lt);
       S.tileArr.push(lt);
     }
@@ -390,44 +479,131 @@ function buildWorld(){
       if(S.tiles.has(k)) hotSet.add(k);
     }
   }
+
+  // 랜드마크에 붙은 칸 — 수익 ×2
+  for(const L of LANDMARKS){
+    for(const k of L.keys){
+      const [r, c] = k.split(',').map(Number);
+      for(const [dr, dc] of NEIGH5){
+        const nk = keyOf(r+dr, c+dc);
+        if(S.tiles.has(nk) && !lmOf.has(nk)) lmOf.set(nk, L.name);
+      }
+    }
+  }
 }
 
 /* =========================================================================
    3. 저장 / 복원 (오프라인 · localStorage)
+   실시간 세계에서는 소유권·현금의 기준이 서버이고, 이 저장은 즉시 그리기·
+   연결이 끊겼을 때를 위한 백업이다.
    ========================================================================= */
-const SAVE_KEY = 'suwon3d-playable-v2';
+const SAVE_KEY = 'suwon3d-playable-v3';
 let saveAt = 0;
 function saveGame(){
   try{
     const mine = [];
-    for(const t of S.tiles.values()) if(t.owner === 'me') mine.push({ k:t.k, lvl:t.lvl });
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v:2, cash:S.cash, ts:Date.now(), mine }));
+    for(const t of S.tiles.values()) if(t.owner === MY.id) mine.push({ k:t.k, lvl:t.lvl });
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v:3, pid:MY.id, name:MY.name, cash:Math.round(S.cash), ts:Date.now(), mine }));
   }catch(e){ /* 저장 실패는 게임을 멈추지 않는다 */ }
 }
 function loadGame(){
-  let raw = null;
-  try{ raw = localStorage.getItem(SAVE_KEY); }catch(e){}
-  if(!raw) return false;
   let data = null;
-  try{ data = JSON.parse(raw); }catch(e){ return false; }
-  if(!data || !Array.isArray(data.mine)) return false;
-  for(const m of data.mine){
-    const t = S.tiles.get(m.k);
-    if(!t) continue;
-    t.owner = 'me'; t.lvl = clamp(Number(m.lvl)||0, 0, MAX_LV); t.grow = 1;
+  try{ data = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); }catch(e){ return false; }
+  if(!data) return false;
+  if(Number.isFinite(Number(data.cash))) S.cash = Math.max(0, Number(data.cash));
+  S.savedMine = Array.isArray(data.mine) ? data.mine : [];
+  S.savedTs = Number(data.ts) || 0;
+  S.savedPid = data.pid || '';
+  if(!MY.nameSet && S.savedPid === MY.id && data.name){
+    MY.name = String(data.name).slice(0, 12);
   }
-  S.cash = Math.max(0, Number(data.cash) || 0);
   S.loadedFromSave = true;
-  // 자리를 비운 동안의 수익 (최대 1시간치의 10%)
-  const gap = Math.min(3600, Math.max(0, (Date.now() - (Number(data.ts)||Date.now())) / 1000));
-  recalc();
-  if(gap > 60 && S.income > 0) S.cash += S.income * gap * 0.1;
   return true;
 }
 
 /* =========================================================================
-   4. 게임 규칙 (수익 · 인수 · 단계)
+   3-b. 혼자 플레이(연결 실패)용 경쟁 땅 배치
+   실시간 세계에서는 서버(/suwon_world_test/tiles)가 소유권을 정한다.
    ========================================================================= */
+const AI_NAMES = ['인계동 빌딩주','매탄동 유망주','광교 부동산왕','우만동 직장인','영통 아파트왕',
+                  '권선동 구두쇠','호매실 청년','장안구 살림꾼','수원FC 팬','화서역 투자자'];
+function soloWorld(now){
+  const players = {};
+  for(let i=0;i<ZONES.length;i++){
+    players['ai_' + i] = { name: AI_NAMES[i % AI_NAMES.length], ai:true, cash: 6000000 + i*800000,
+                           tileCount:0, incomePerSec:0, lastActiveAt: now };
+  }
+  for(const t of S.tileArr){
+    t.owner = null; t.ownerName = ''; t.lvl = 0; t.protectedUntil = 0; t.updatedAt = 0;
+    t.parts = null; t._cls = null;
+    let bi = -1, bd = 99;
+    for(let i=0;i<ZONES.length;i++){
+      const z = ZONES[i];
+      const dd = Math.hypot((t.c - z.c) * 0.9, t.r - z.r);
+      if(dd < bd){ bd = dd; bi = i; }
+    }
+    if(bi < 0) continue;
+    const z = ZONES[bi];
+    const edge = 1 - bd / (z.rad + 0.001);
+    const p = 0.30 + 0.60 * clamp(edge, 0, 1);
+    let own = null;
+    if(hash(t.c, t.r, 7) < p) own = 'ai_' + bi;
+    else if(hash(t.c, t.r, 11) < 0.12) own = hash(t.c, t.r, 23) < 0.5 ? ('ai_' + bi) : ('ai_' + ((bi + 3) % ZONES.length));
+    if(!own) continue;
+    const lvHash = hash(t.c, t.r, 33);
+    t.owner = own;
+    t.ownerName = players[own].name;
+    t.lvl = lvHash < 0.42 ? 1 : (lvHash < 0.80 ? 2 : 3);
+    t.protectedUntil = z.o === 'shield' ? now + 10*60*1000 : 0;
+    t._cls = ownCls(t);
+  }
+  /* 저장해 둔 내 땅 되살리기 */
+  for(const m of S.savedMine){
+    const t = S.tiles.get(m.k);
+    if(!t) continue;
+    t.owner = MY.id; t.ownerName = MY.name; t.lvl = clamp(Number(m.lvl)||0, 0, MAX_LV);
+    t.protectedUntil = 0; t._cls = 'me';
+  }
+  S.players = players;
+  NET.players = players;
+  countOwners();
+  for(const t of S.tileArr){
+    const p = t.owner && players[t.owner];
+    if(!p) continue;
+    p.tileCount++;
+    p.incomePerSec += tileIncomeWith(t, t.lvl, t.owner);
+  }
+}
+
+/* =========================================================================
+   4. 게임 규칙 (수익 · 인수 · 보호 · 단계)
+   ========================================================================= */
+const PROT_MS   = 10 * 60 * 1000;        // 인수·매입 직후 10분 보호
+const RECLAIM_MS = 72 * 3600 * 1000;     // 3일 미접속 땅 자동 해제
+const OFFLINE_CAP = 8 * 3600;            // 부재중 수익은 최대 8시간치
+const OFFLINE_RATE = 0.30;               // 그 중 30%
+let srvOff = 0;                          // 서버 시간 보정 (ms)
+const srvNow = () => Date.now() + srvOff;
+
+function ownCls(t){
+  if(!t.owner) return null;
+  if(t.owner === MY.id) return 'me';
+  if(Number(t.protectedUntil || 0) > srvNow()) return 'shield';
+  return 'rival';
+}
+
+const OWN_COUNT = new Map();       // 주인별 땅 수 (핫스팟 ×2는 5칸부터)
+function countOwners(){
+  OWN_COUNT.clear();
+  for(const t of S.tileArr){
+    if(!t.owner) continue;
+    OWN_COUNT.set(t.owner, (OWN_COUNT.get(t.owner) || 0) + 1);
+  }
+}
+function hotspotOn(t){
+  return hotSet.has(t.k) && (OWN_COUNT.get(t.owner) || 0) >= 5;
+}
+
 const NEIGH = [[-1,0],[1,0],[0,-1],[0,1]];
 function neighborsOf(t){
   const out = [];
@@ -437,35 +613,45 @@ function neighborsOf(t){
   }
   return out;
 }
-function synergyOf(t){
+function synergyOf(t, owner){
+  const who = owner || t.owner || MY.id;
   let n = 0;
-  for(const nb of neighborsOf(t)) if(nb.owner === 'me') n++;
+  for(const nb of neighborsOf(t)) if(nb.owner === who) n++;
   return Math.min(4, n) * 0.15;
 }
-function tileIncomeWith(t, lvl){
+function tileIncomeWith(t, lvl, owner){
   if(lvl < 1) return 0;
-  const base = BLDS[lvl].rent * GRADE[t.grade].income * (1 + synergyOf(t));
-  return base * (hotSet.has(t.k) ? 2 : 1);
+  const who = owner || t.owner;
+  const base = BLDS[lvl].rent * GRADE[t.grade].income * (1 + synergyOf(t, who));
+  const hot = hotspotOn({ k:t.k, owner:who }) ? 2 : 1;
+  const lm  = lmOf.has(t.k) ? LM_MULT : 1;
+  return base * hot * lm;
 }
-const tileIncome = (t) => (t.owner ? tileIncomeWith(t, t.lvl) : 0);
+const tileIncome = (t) => (t.owner ? tileIncomeWith(t, t.lvl, t.owner) : 0);
 function investedIn(t){ let s = 0; for(let l=1;l<=t.lvl;l++) s += BLDS[l].cost; return s; }
-function takeoverCost(t){ return Math.round((t.price * TAKEOVER_MULT + (t.owner === 'rival' ? investedIn(t) : 0)) / 1000) * 1000; }
+function takeoverCost(t){ return Math.round((t.price * TAKEOVER_MULT + investedIn(t)) / 1000) * 1000; }
+function protLeft(t){ return Math.max(0, Number(t.protectedUntil || 0) - srvNow()); }
+function protMins(t){ return Math.ceil(protLeft(t) / 60000); }
 
-function recalc(){
+function recalc(silent){
+  countOwners();
   let inc = 0, n = 0, hasB = false;
   for(const t of S.tiles.values()){
-    if(t.owner !== 'me') continue;
+    if(t.owner !== MY.id) continue;
     n++;
     if(t.lvl > 0) hasB = true;
-    inc += tileIncomeWith(t, t.lvl);
+    inc += tileIncomeWith(t, t.lvl, MY.id);
   }
   S.income = inc; S.myCount = n;
   const st = n === 0 ? 0 : (!hasB ? 1 : (n < 3 ? 2 : (n < 5 ? 3 : 4)));
   if(st !== S.stage){
     S.stage = st;
-    if(st === 3) toast('⚔️ 이웃 경쟁 땅 인수가 열렸어요');
-    if(st === 4) toast('🔥 핫스팟 ×2 정보가 열렸어요');
+    if(!silent){
+      if(st === 3) toast('⚔️ 이웃 땅 인수가 열렸어요 · 인수하면 10분 보호');
+      if(st === 4) toast('🔥 핫스팟 ×2 정보가 열렸어요');
+    }
   }
+  rankCache = null;
 }
 
 /* =========================================================================
@@ -938,7 +1124,8 @@ function partsFor(t){
   const ry = (hash(t.c,t.r,54) - 0.5) * 0.10;
   const put = (arr, x,y,z,w,h,d,color) => arr.push({ x:b.x+x, y, z:b.z+z, w,h,d, ry, color });
 
-  const own = t.owner ? OWNERS[t.owner] : null;
+  const cls = ownCls(t);
+  const own = cls ? OWNERS[cls] : null;
 
   /* 빈 땅: 절반 남짓은 주인 없는 건물, 나머지는 공터 */
   if(!own){
@@ -1096,7 +1283,7 @@ const CLS_COLOR = {
 function floorFeatures(){
   const fills = [], lines = [];
   for(const t of S.tileArr){
-    const cls = t.owner ? t.owner : 'empty';
+    const cls = ownCls(t) || 'empty';
     const C = CLS_COLOR[cls];
     const poly = tilePolygon(t.c, t.r);
     const shade = 1 + (hash(t.c, t.r, 91) - 0.5) * 0.10;
@@ -1378,18 +1565,24 @@ let hudAt = 0;
 function renderHUD(){
   $('#cashAmt').textContent = cashTxt(S.cash);
   $('#incAmt').textContent = Math.round(S.income).toLocaleString();
-  $('#landAmt').textContent = `내 땅 ${S.myCount}칸`;
+  const rows = rankingRows();
+  const meRow = rows.find(r => r.me);
+  $('#landAmt').textContent = `내 땅 ${S.myCount}칸` + (meRow ? ` · 순위 ${meRow.rank}위` : '');
+  $('#nameTxt').textContent = MY.name;
   $('#hotChip').hidden = S.stage < 4;
   $('#legend').classList.toggle('on', S.myCount >= 2);
   if(hotLabels.length) showHotLabels(S.stage >= 4);
   const goals = [
     '반짝이는 땅을 눌러 첫 땅을 사요',
     '건물을 올려 초당 수익을 만들어요',
-    `땅 3칸까지 늘려 보세요 (${S.myCount}/3)`,
+    `땅 3칸까지 늘려 보세요 · 3칸이면 인수 열림 (${S.myCount}/3)`,
     `땅 5칸을 모으면 핫스팟이 열려요 (${S.myCount}/5)`,
     S.myCount >= 10 ? `자유 플레이 · 초당 ${Math.round(S.income).toLocaleString()}원` : `땅 10칸에 도전 (${S.myCount}/10)`,
   ];
-  $('#goalTxt').textContent = goals[clamp(S.stage, 0, 4)];
+  $('#goalTxt').textContent = S.netMode === 'connecting'
+    ? '🌐 실시간 세계에 연결 중이에요…'
+    : goals[clamp(S.stage, 0, 4)];
+  updateLiveChip();
 }
 
 function secsToAfford(cost){
@@ -1431,10 +1624,12 @@ function renderSheet(){
   }
 
   const d = DISTRICTS[t.d];
-  const isMine = t.owner === 'me';
-  const isRival = t.owner === 'rival';
-  const isShield = t.owner === 'shield';
+  const cls = ownCls(t);
+  const isMine = cls === 'me';
+  const isRival = cls === 'rival';
+  const isShield = cls === 'shield';
   const isStarter = t.k === S.starterKey && !t.owner;
+  const ownerName = t.ownerName ? esc(t.ownerName) : (t.owner ? '다른 참가자' : '');
   let html = '<div class="grab"></div>';
 
   /* 헤더 */
@@ -1443,11 +1638,11 @@ function renderSheet(){
     title = t.lvl > 0 ? `내 땅 · ${BLDS[t.lvl].icon} ${BLDS[t.lvl].name}` : '내 땅 · 건물 없음';
     sub = `${d.name} · ${t.grade}구역 · 레벨 ${t.lvl}/${MAX_LV}`;
   } else if(isRival){
-    title = '경쟁 구역';
-    sub = `${d.name} · ${t.grade}구역 · 다른 참가자 땅`;
+    title = `${ownerName}님 땅`;
+    sub = `${d.name} · ${t.grade}구역 · 지금 인수할 수 있어요`;
   } else if(isShield){
-    title = '선점 보호 구역';
-    sub = `${d.name} · ${t.grade}구역 · 지금은 인수할 수 없어요`;
+    title = `${ownerName}님 땅`;
+    sub = `${d.name} · ${t.grade}구역 · 🛡 보호 ${protMins(t)}분 남음`;
   } else {
     title = isStarter ? '첫 땅' : '빈 땅';
     sub = `${d.name} · ${t.grade}구역${isStarter ? ' · 첫 땅 반값' : ''}`;
@@ -1456,13 +1651,25 @@ function renderSheet(){
     <div><div class="stitle">${isStarter ? '<em class="step">1/2</em>' : ''}${title}</div><div class="ssub">${sub}</div></div>
     <div class="tier ${t.grade}">${t.grade}</div></div>`;
 
+  /* 붙은 보너스 — 한 줄 칩으로 깔끔하게 */
+  const chips = [];
+  if(hotSet.has(t.k)){
+    chips.push(hotspotOn(t) ? '<span class="b hot">🔥 핫스팟 ×2</span>'
+                            : '<span class="b">🔥 5칸부터 핫스팟 ×2</span>');
+  }
+  if(lmOf.has(t.k)) chips.push(`<span class="b lm">🏛 ${lmOf.get(t.k)} ×2</span>`);
+  const synPct = Math.round(synergyOf(t, isMine ? MY.id : t.owner) * 100);
+  if(synPct > 0) chips.push(`<span class="b">🤝 이웃 +${synPct}%</span>`);
+  if(isMine && protLeft(t) > 0) chips.push(`<span class="b sh">🛡 보호 ${protMins(t)}분</span>`);
+  if(chips.length) html += `<div class="bonus">${chips.join('')}</div>`;
+
   /* 통계 3칸 */
   if(isMine && t.lvl === 0){
     const nx = BLDS[1];
     html += `<div class="stats">
       ${statHTML('초당 수익', '0', '원')}
-      ${statHTML('건물 올리면', fmtShort(tileIncomeWith(t, 1)), '원/초')}
-      ${statHTML('이웃 보너스', '+' + Math.round(synergyOf(t)*100), '%')}
+      ${statHTML('건물 올리면', fmtShort(tileIncomeWith(t, 1, MY.id)), '원/초')}
+      ${statHTML('이웃 보너스', '+' + Math.round(synergyOf(t, MY.id)*100), '%')}
     </div>`;
   } else if(isMine){
     const next = t.lvl < MAX_LV ? BLDS[t.lvl+1] : null;
@@ -1470,7 +1677,7 @@ function renderSheet(){
       ${statHTML('초당 수익', Math.round(tileIncome(t)).toLocaleString(), '원')}
       ${statHTML('건물 레벨', 'Lv.' + t.lvl, '/' + MAX_LV)}
       ${statHTML(next ? '다음 레벨' : '이웃 보너스',
-        next ? '+' + Math.round(tileIncomeWith(t, t.lvl+1) - tileIncome(t)).toLocaleString() : '+' + Math.round(synergyOf(t)*100),
+        next ? '+' + Math.round(tileIncomeWith(t, t.lvl+1, MY.id) - tileIncome(t)).toLocaleString() : '+' + Math.round(synergyOf(t, MY.id)*100),
         next ? '원/초' : '%')}
     </div>`;
   } else if(isRival){
@@ -1483,13 +1690,13 @@ function renderSheet(){
     html += `<div class="stats">
       ${statHTML('초당 수익', Math.round(tileIncome(t)).toLocaleString(), '원')}
       ${statHTML('건물 레벨', 'Lv.' + t.lvl, '/' + MAX_LV)}
-      ${statHTML('인수', '불가', '')}
+      ${statHTML('보호 남음', String(protMins(t)), '분')}
     </div>`;
   } else {
     html += `<div class="stats">
       ${statHTML('땅값', fmtShort(isStarter ? STARTER_PRICE : t.price), '원')}
-      ${statHTML('건물 올리면', fmtShort(tileIncomeWith(t, 1)), '원/초')}
-      ${statHTML('이웃 보너스', '+' + Math.round(synergyOf(t)*100), '%')}
+      ${statHTML('건물 올리면', fmtShort(tileIncomeWith(t, 1, MY.id)), '원/초')}
+      ${statHTML('이웃 보너스', '+' + Math.round(synergyOf(t, MY.id)*100), '%')}
     </div>`;
   }
 
@@ -1500,28 +1707,28 @@ function renderSheet(){
     const lack = cash < nx.cost;
     html += `<div class="btns"><button class="btn ${lack?'locked':'primary'}" ${lack?'disabled':''} data-act="build">
       ${t.lvl === 0 && S.myCount === 1 ? '<em class="step" style="margin-right:5px">2/2</em>' : ''}건물 올리기 <span style="font-size:11px;opacity:.8">Lv.${t.lvl+1}</span>
-      <small>${lack ? '현금 부족' + affordNote(nx.cost) : `${nx.icon} ${nx.name} · ${fmtShort(nx.cost)}원 · +${Math.round(tileIncomeWith(t, t.lvl+1)).toLocaleString()}원/초`}</small>
+      <small>${lack ? '현금 부족' + affordNote(nx.cost) : `${nx.icon} ${nx.name} · ${fmtShort(nx.cost)}원 · +${Math.round(tileIncomeWith(t, t.lvl+1, MY.id)).toLocaleString()}원/초`}</small>
     </button></div>`;
   } else if(isMine){
     html += `<div class="btns"><button class="btn locked" disabled>최고 레벨이에요<small>Lv.${MAX_LV} · +${Math.round(tileIncome(t)).toLocaleString()}원/초</small></button></div>`;
   } else if(isRival){
     if(S.myCount < 3){
-      html += `<div class="btns"><button class="btn locked" disabled>🔒 땅 3칸을 모으면 인수할 수 있어요<small>지금 ${S.myCount}칸 · 빈 땅을 먼저 사 보세요</small></button></div>`;
+      html += `<div class="btns"><button class="btn locked" disabled>🔒 땅 3칸을 모으면 인수할 수 있어요<small>지금 ${S.myCount}칸 · 인수하면 10분 보호</small></button></div>`;
     } else {
       const cost = takeoverCost(t);
       const lack = cash < cost;
       html += `<div class="btns"><button class="btn ${lack?'locked':'primary'}" ${lack?'disabled':''} data-act="take">
-        인수하기<small>${lack ? '현금 부족' + affordNote(cost) : `${fmtShort(cost)}원 · 건물까지 내 땅이 돼요`}</small>
+        인수하기<small>${lack ? '현금 부족' + affordNote(cost) : `${fmtShort(cost)}원 · 건물까지 내 땅 · 10분 보호`}</small>
       </button></div>`;
     }
   } else if(isShield){
-    html += `<div class="btns"><button class="btn locked" disabled>🔒 선점 보호 중<small>보호가 풀리면 인수할 수 있어요</small></button></div>`;
+    html += `<div class="btns"><button class="btn locked" disabled>🔒 보호 중이에요<small>${protMins(t)}분 뒤 인수할 수 있어요</small></button></div>`;
   } else {
     const price = isStarter ? STARTER_PRICE : t.price;
     const lack = cash < price;
     html += `<div class="btns"><button class="btn ${lack?'locked':'primary'}" ${lack?'disabled':''} data-act="buy">
       이 땅 사기
-      <small>${lack ? '현금 부족' + affordNote(price) : `${wonTxt(price)} · 사고 나면 건물을 올려요`}</small>
+      <small>${lack ? '현금 부족' + affordNote(price) : `${wonTxt(price)} · 사면 10분 보호 · 다음은 건물`}</small>
     </button></div>`;
   }
 
@@ -1574,55 +1781,132 @@ function nearestEmptyTile(from){
 
 function buyTile(t){
   if(!t || t.owner) return;
+  if(S.netMode === 'connecting'){ toast('실시간 세계에 연결 중이에요 · 잠시만요'); return; }
+  const isFirst = S.myCount === 0;
   const price = t.k === S.starterKey ? STARTER_PRICE : t.price;
   if(S.cash < price){ toast('현금이 조금 부족해요'); return; }
-  const firstBuy = S.myCount === 0;
-  S.cash -= price;
-  t.owner = 'me'; t.lvl = 0; t.grow = 0.55;
-  if(firstBuy || t.k === S.starterKey){
+  if(S.netMode !== 'live'){ afterBuy(t, price, isFirst); return; }
+
+  pending.add(t.k);
+  const prot = srvNow() + PROT_MS;
+  R('/tiles/' + t.k).transaction(cur => {
+    if(cur && cur.owner) return undefined;                 // 이미 누가 샀다 → 취소
+    return { owner: MY.id, ownerName: MY.name, lvl: 0, protectedUntil: prot, updatedAt: srvNow() };
+  }).then(res => {
+    pending.delete(t.k);
+    const v = res && res.snapshot && res.snapshot.val();
+    if(!res || !res.committed || !v || v.owner !== MY.id){
+      if(v && v.owner){ applyRec(t, v); rebuildOne(t); recalc(); renderHUD(); }
+      toast('앗, 방금 다른 참가자가 먼저 사 갔어요');
+      return;
+    }
+    applyRec(t, v);
+    afterBuy(t, price, isFirst);
+  }).catch(() => {
+    pending.delete(t.k);
+    toast('연결이 불안정해요 · 잠시 뒤 다시 눌러 주세요');
+  });
+}
+
+function afterBuy(t, price, isFirst){
+  S.cash = Math.max(0, S.cash - price);
+  t.owner = MY.id; t.ownerName = MY.name; t.lvl = 0;
+  t.protectedUntil = srvNow() + PROT_MS;
+  t.grow = 0.55; t._cls = 'me';
+  if(isFirst || t.k === S.starterKey){
     removeStarterBeacon(); removeStarterLabel(); S.starterKey = null;
   }
   recalc();
   rebuildOne(t);
   ripple(t);
   coinPop(t, '－' + fmtShort(price) + '원', 'minus');
-  toast('땅을 샀어요! 이제 건물을 올려 보세요');
+  toast('땅을 샀어요! 10분 보호 · 이제 건물을 올려 보세요');
   S.selected = t.k;
   renderAll();
-  saveGame();
+  saveGame(); pushMe();
 }
 
 function buildTile(t){
-  if(!t || t.owner !== 'me') return;
+  if(!t || t.owner !== MY.id) return;
   if(t.lvl >= MAX_LV){ toast('이미 최고 레벨이에요'); return; }
   const nx = BLDS[t.lvl+1];
   if(S.cash < nx.cost){ toast('현금이 조금 부족해요'); return; }
-  S.cash -= nx.cost;
-  t.lvl += 1;
-  t.grow = 0.02;
+  if(S.netMode !== 'live'){ afterBuild(t, nx, true); return; }
+
+  pending.add(t.k);
+  R('/tiles/' + t.k).transaction(cur => {
+    if(!cur || cur.owner !== MY.id) return undefined;
+    if((Number(cur.lvl) || 0) >= MAX_LV) return undefined;
+    return Object.assign({}, cur, { lvl:(Number(cur.lvl) || 0) + 1, updatedAt: srvNow() });
+  }).then(res => {
+    pending.delete(t.k);
+    const v = res && res.snapshot && res.snapshot.val();
+    if(!res || !res.committed || !v || v.owner !== MY.id){
+      toast('연결이 잠깐 끊겼어요 · 다시 눌러 주세요');
+      return;
+    }
+    applyRec(t, v);
+    afterBuild(t, nx, false);
+  }).catch(() => {
+    pending.delete(t.k);
+    toast('연결이 잠깐 끊겼어요 · 다시 눌러 주세요');
+  });
+}
+
+function afterBuild(t, nx, bump){
+  if(bump) t.lvl = Math.min(MAX_LV, t.lvl + 1);
+  S.cash = Math.max(0, S.cash - nx.cost);
+  t.grow = 0.02; t._cls = 'me';
   recalc();
   rebuildOne(t);
   ripple(t);
   coinPop(t, `＋${Math.round(tileIncome(t)).toLocaleString()}원/초`);
   toast(`${nx.icon} ${nx.name} Lv.${t.lvl} 완성! 초당 수익이 올라갔어요`);
   renderAll();
-  saveGame();
+  saveGame(); pushMe();
 }
 
 function takeTile(t){
-  if(!t || t.owner !== 'rival') return;
+  if(!t || !t.owner || t.owner === MY.id) return;
   if(S.myCount < 3){ toast('땅 3칸을 모으면 인수할 수 있어요'); return; }
+  if(protLeft(t) > 0){ toast(`🛡 보호 중이에요 · ${protMins(t)}분 뒤 인수할 수 있어요`); return; }
   const cost = takeoverCost(t);
   if(S.cash < cost){ toast('현금이 조금 부족해요'); return; }
-  S.cash -= cost;
-  t.owner = 'me'; t.grow = 0.5;
+  const prev = t.owner, prevName = t.ownerName;
+  if(S.netMode !== 'live'){ afterTake(t, cost, prev, prevName); return; }
+
+  pending.add(t.k);
+  R('/tiles/' + t.k).transaction(cur => {
+    if(!cur || !cur.owner || cur.owner === MY.id) return undefined;
+    if(Number(cur.protectedUntil) > srvNow()) return undefined;
+    return { owner: MY.id, ownerName: MY.name, lvl: Number(cur.lvl) || 0,
+             protectedUntil: srvNow() + PROT_MS, updatedAt: srvNow() };
+  }).then(res => {
+    pending.delete(t.k);
+    const v = res && res.snapshot && res.snapshot.val();
+    if(!res || !res.committed || !v || v.owner !== MY.id){
+      toast('지금은 인수할 수 없어요 · 보호 중이거나 먼저 바뀌었어요');
+      return;
+    }
+    applyRec(t, v);
+    afterTake(t, cost, prev, prevName);
+  }).catch(() => {
+    pending.delete(t.k);
+    toast('연결이 잠깐 끊겼어요 · 다시 눌러 주세요');
+  });
+}
+
+function afterTake(t, cost, prev, prevName){
+  S.cash = Math.max(0, S.cash - cost);
+  t.grow = 0.5; t._cls = 'me';
   recalc();
   rebuildOne(t);
   ripple(t);
   coinPop(t, '인수 완료', 'gold');
-  toast('이 구역을 인수했어요! 건물까지 내 땅이 됐어요');
+  toast(`${prevName || '이웃'}님 땅을 인수했어요 · 이제 10분 보호`);
   renderAll();
-  saveGame();
+  saveGame(); pushMe();
+  if(prev && prev !== MY.id && S.netMode === 'live') payOwner(prev, cost);
 }
 
 function renderAll(){
@@ -1630,6 +1914,33 @@ function renderAll(){
   renderSheet();
   if(map.getSource('tiles-fill')) pushFloors();
 }
+
+/* 보호 만료·인수 상태가 바뀌면 색과 시트를 다시 그린다 (1초에 한 번) */
+function refreshClasses(){
+  let ch = 0;
+  for(const t of S.tileArr){
+    const c = ownCls(t);
+    if(c !== t._cls){
+      t._cls = c;
+      t.parts = null;
+      writeTile(t);
+      ch++;
+    }
+  }
+  if(ch){
+    dirtyFloors = true;
+    if(map.getSource('tiles-fill')) pushFloors();
+    if(S.selected) renderSheet();
+  }
+  /* 보호 남은 시간은 15초에 한 번 시트에 다시 적는다 */
+  const nowMs = Date.now();
+  if(S.selected && nowMs - sheetAt > 15000){
+    sheetAt = nowMs;
+    const t = S.tiles.get(S.selected);
+    if(t && t.owner && protLeft(t) > 0) renderSheet();
+  }
+}
+let sheetAt = 0;
 
 /* =========================================================================
    14. 이벤트
@@ -1646,6 +1957,19 @@ $('#sheet').addEventListener('click', (e) => {
     const nt = nearestEmptyTile(S.selected);
     if(nt) selectTile(nt.k, { pop: nt.k === S.starterKey ? '첫 땅' : null });
   }
+});
+
+/* 순위표 · 참가자 이름 */
+$('#statRow').addEventListener('click', (ev) => { ev.stopPropagation(); openRank(); });
+$('#nameChip').addEventListener('click', (ev) => { ev.stopPropagation(); openName(); });
+$('#nameSave').addEventListener('click', saveName);
+$('#nameInput').addEventListener('keydown', (e) => {
+  if(e.key === 'Enter'){ e.preventDefault(); saveName(); }
+});
+document.querySelectorAll('.modal').forEach((m) => {
+  m.addEventListener('click', (e) => {
+    if(e.target === m || (e.target.dataset && e.target.dataset.close)) closeModal(m.id);
+  });
 });
 
 map.on('click', (e) => {
@@ -1718,6 +2042,479 @@ function showHotLabels(on){
 }
 
 /* =========================================================================
+   14-b. 실시간 세계 — Firebase RTDB (/suwon_world_test)
+   소유권·참가자 기록만 서버에 둔다. 라이브 본판(/suwon_seasons/)과는
+   완전히 다른 경로라서 서로 건드리지 않는다.
+   ========================================================================= */
+const FB_SDK = '10.12.2';
+const FB_CFG = {
+  apiKey: 'AIzaSyD2dAOxuWBhvW_DsULJNBeGhiHAVKWBBio',
+  authDomain: 'dongtan-tycoon.firebaseapp.com',
+  databaseURL: 'https://dongtan-tycoon-default-rtdb.firebaseio.com',
+  projectId: 'dongtan-tycoon',
+  storageBucket: 'dongtan-tycoon.firebasestorage.app',
+  messagingSenderId: '381574800512',
+  appId: '1:381574800512:web:85b4cc1a0dbdde1cb87265',
+  measurementId: 'G-5RJP4N7E6F',
+};
+const WORLD = '/suwon_world_test';
+const NET = { db:null, online:false, players:{}, tiles:{}, ready:false };
+const pending = new Set();          // 거래 중인 칸 — 들어오는 스냅샷이 덮어쓰지 않게
+let lastPush = 0;
+
+const R = (path) => NET.db.ref(WORLD + path);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
+  ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+
+function loadScript(src){
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = true;
+    s.onload = () => res();
+    s.onerror = () => rej(new Error('sdk'));
+    document.head.appendChild(s);
+  });
+}
+async function loadFirebase(){
+  const bases = [
+    `https://www.gstatic.com/firebasejs/${FB_SDK}/`,
+    `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK}/`,
+  ];
+  for(const b of bases){
+    try{
+      if(!(window.firebase && window.firebase.database)){
+        await loadScript(b + 'firebase-app-compat.js');
+        await loadScript(b + 'firebase-database-compat.js');
+      }
+      if(window.firebase && window.firebase.database) return true;
+    }catch(e){ /* 다음 CDN */ }
+  }
+  throw new Error('firebase');
+}
+
+function updateLiveChip(){
+  const el = $('#liveChip'); if(!el) return;
+  if(S.netMode === 'live'){
+    el.classList.remove('off');
+    el.textContent = NET.online ? '🌐 실시간' : '🌐 연결 대기';
+  } else if(S.netMode === 'solo'){
+    el.classList.add('off');
+    el.textContent = '📴 혼자 플레이';
+  } else {
+    el.classList.remove('off');
+    el.textContent = '🌐 연결 중';
+  }
+}
+
+/* ---------- 내 기록 올리기 ---------- */
+function pushMe(){
+  if(S.netMode !== 'live' || !NET.db || !NET.ready) return;
+  const now = Date.now();
+  if(now - lastPush < 800) return;
+  lastPush = now;
+  R('/players/' + MY.id).update({
+    name: MY.name,
+    cash: Math.round(S.cash),
+    incomePerSec: Math.round(S.income),
+    tileCount: S.myCount,
+    lastActiveAt: srvNow(),
+  }).catch(() => {});
+}
+
+/* ---------- 인수 금액을 이전 주인에게 (사람 참가자만) ---------- */
+function payOwner(pid, amt){
+  if(!NET.db || !pid || pid === MY.id) return;
+  if(String(pid).indexOf('ai_') === 0) return;
+  const p = NET.players[pid];
+  if(p && p.ai) return;
+  R('/claims/' + pid).push({ amt: Math.round(amt), from: MY.name, ts: srvNow() }).catch(() => {});
+}
+
+const CLAIM_KEY = 'suwon3d-claims';
+let appliedClaims = [];
+try{ appliedClaims = JSON.parse(localStorage.getItem(CLAIM_KEY) || '[]') || []; }catch(e){ appliedClaims = []; }
+function watchClaims(){
+  R('/claims/' + MY.id).on('child_added', (snap) => {
+    const c = snap.val();
+    if(!c) return;
+    const id = snap.key;
+    if(appliedClaims.indexOf(id) >= 0){ snap.ref.remove().catch(() => {}); return; }
+    const amt = Math.max(0, Number(c.amt) || 0);
+    appliedClaims.push(id);
+    if(appliedClaims.length > 300) appliedClaims = appliedClaims.slice(-300);
+    try{ localStorage.setItem(CLAIM_KEY, JSON.stringify(appliedClaims)); }catch(e){}
+    snap.ref.remove().catch(() => {});
+    S.cash += amt;
+    lastPush = 0; pushMe(); renderHUD(); saveGame();
+    if(amt >= 1000) setTimeout(() => toast(`💰 ${c.from || '이웃'}님이 인수해 +${fmtShort(amt)}원 받았어요`), 500);
+  });
+}
+
+/* ---------- 들어오는 소유권 ---------- */
+function applyRec(t, rec){
+  t.owner = rec && rec.owner ? String(rec.owner) : null;
+  t.ownerName = t.owner ? String(rec.ownerName || '') : '';
+  t.lvl = t.owner ? clamp(Number(rec.lvl) || 0, 0, MAX_LV) : 0;
+  t.protectedUntil = t.owner ? Number(rec.protectedUntil) || 0 : 0;
+  t.updatedAt = t.owner ? Number(rec.updatedAt) || 0 : 0;
+  t._cls = ownCls(t);
+}
+
+function onTiles(data, first){
+  NET.tiles = data || {};
+  let dirty = 0, lost = 0;
+  for(const t of S.tileArr){
+    if(!first && pending.has(t.k)) continue;
+    const rec = NET.tiles[t.k];
+    const nOwner = rec && rec.owner ? String(rec.owner) : null;
+    const nLvl = nOwner ? clamp(Number(rec.lvl) || 0, 0, MAX_LV) : 0;
+    const nProt = nOwner ? Number(rec.protectedUntil) || 0 : 0;
+    const nName = nOwner ? String(rec.ownerName || '') : '';
+    const nUpd = nOwner ? Number(rec.updatedAt) || 0 : 0;
+    if(t.owner === nOwner && t.lvl === nLvl && (t.protectedUntil || 0) === nProt && (t.ownerName || '') === nName) continue;
+    if(t.owner === MY.id && nOwner !== MY.id) lost++;
+    t.owner = nOwner; t.ownerName = nName; t.lvl = nLvl;
+    t.protectedUntil = nProt; t.updatedAt = nUpd;
+    t._cls = ownCls(t); t.parts = null; t.grow = 1;
+    writeTile(t);
+    dirty++;
+  }
+  if(dirty){ rebuildShadows(); dirtyFloors = true; }
+  recalc(first);
+  if(map.getSource('tiles-fill')) pushFloors();
+  renderHUD();
+  if(S.selected) renderSheet();
+  if(rankOpen()) renderRank();
+  if(lost) setTimeout(() => toast(`😮 내 땅 ${lost}칸이 인수됐어요 · 순위표에서 확인해요`), 420);
+  if(!S.centered && S.myCount > 0) centerOnMine();
+}
+
+function onPlayers(data){
+  NET.players = data || {};
+  rankCache = null;
+  renderHUD();
+  if(rankOpen()) renderRank();
+}
+
+/* ---------- 3일 미접속 땅 자동 해제 ---------- */
+let lastReclaim = 0;
+async function reclaimInactive(force){
+  if(S.netMode !== 'live' || !NET.db) return;
+  const now = srvNow();
+  if(!force && now - lastReclaim < 120000) return;
+  lastReclaim = now;
+  const byOwner = new Map();
+  for(const [k, rec] of Object.entries(NET.tiles)){
+    if(!rec || !rec.owner || rec.owner === MY.id) continue;
+    const p = NET.players[rec.owner];
+    if(p && p.ai) continue;                                 // AI 경쟁자는 쉬지 않는다
+    const last = Number(p && p.lastActiveAt) || Number(rec.updatedAt) || 0;
+    if(!last || now - last <= RECLAIM_MS) continue;
+    if(!byOwner.has(rec.owner)) byOwner.set(rec.owner, []);
+    byOwner.get(rec.owner).push(k);
+  }
+  if(!byOwner.size) return;
+  let total = 0;
+  for(const [owner, keys] of byOwner){
+    let cleared = 0;
+    for(const k of keys){
+      pending.add(k);
+      try{
+        const r = await R('/tiles/' + k).transaction(cur => (!cur || cur.owner !== owner) ? undefined : null);
+        if(r && r.committed) cleared++;
+      }catch(e){ /* 다음에 다시 */ }
+      pending.delete(k);
+    }
+    total += cleared;
+    if(cleared && NET.players[owner]){
+      R('/players/' + owner + '/tileCount').transaction(v => Math.max(0, (Number(v) || 0) - cleared)).catch(() => {});
+    }
+  }
+  if(total) setTimeout(() => toast(`🧹 3일 미접속 땅 ${total}칸을 빈 땅으로 정리했어요`), 1500);
+}
+
+/* ---------- 첫 시드: AI 경쟁자 10명과 그 땅 (한 번만) ---------- */
+function npcTiles(now){
+  const out = {};
+  for(const t of S.tileArr){
+    let bi = -1, bd = 99;
+    for(let i=0;i<ZONES.length;i++){
+      const z = ZONES[i];
+      const dd = Math.hypot((t.c - z.c) * 0.9, t.r - z.r);
+      if(dd < bd){ bd = dd; bi = i; }
+    }
+    if(bi < 0) continue;
+    const z = ZONES[bi];
+    const p = 0.30 + 0.60 * clamp(1 - bd / (z.rad + 0.001), 0, 1);
+    let pid = null;
+    if(hash(t.c, t.r, 7) < p) pid = 'ai_' + bi;
+    else if(hash(t.c, t.r, 11) < 0.12) pid = hash(t.c, t.r, 23) < 0.5 ? ('ai_' + bi) : ('ai_' + ((bi + 3) % ZONES.length));
+    if(!pid) continue;
+    const ni = Number(pid.split('_')[1]);
+    const lvHash = hash(t.c, t.r, 33);
+    out[t.k] = {
+      owner: pid,
+      ownerName: AI_NAMES[ni % AI_NAMES.length],
+      lvl: lvHash < 0.42 ? 1 : (lvHash < 0.80 ? 2 : 3),
+      protectedUntil: z.o === 'shield' ? now + PROT_MS : 0,
+      updatedAt: now,
+    };
+  }
+  return out;
+}
+function npcPlayers(tiles, now){
+  const out = {};
+  for(let i=0;i<ZONES.length;i++){
+    out['ai_' + i] = {
+      name: AI_NAMES[i % AI_NAMES.length], ai: true,
+      cash: 6000000 + i * 750000, tileCount: 0, incomePerSec: 0,
+      lastActiveAt: now, createdAt: now,
+    };
+  }
+  for(const [k, rec] of Object.entries(tiles)){
+    const p = out[rec.owner];
+    if(!p) continue;
+    p.tileCount++;
+    const t = S.tiles.get(k);
+    if(!t) continue;
+    const base = BLDS[rec.lvl].rent * GRADE[t.grade].income;
+    const hot = (hotSet.has(k) && p.tileCount >= 5) ? 2 : 1;
+    const lm = lmOf.has(k) ? LM_MULT : 1;
+    p.incomePerSec += Math.round(base * hot * lm);
+  }
+  return out;
+}
+async function seedWorld(){
+  const res = await R('/meta/seedV').transaction(cur => (cur === null ? 1 : undefined));
+  if(!res || !res.committed) return;
+  const now = srvNow();
+  const tiles = npcTiles(now);
+  const players = npcPlayers(tiles, now);
+  const batch = {};
+  for(const [k, v] of Object.entries(tiles)) batch['tiles/' + k] = v;
+  for(const [pid, v] of Object.entries(players)) batch['players/' + pid] = v;
+  batch['meta/seededAt'] = now;
+  try{
+    await R('').update(batch);
+  }catch(e){
+    await R('/meta/seedV').remove().catch(() => {});
+    throw e;
+  }
+}
+
+/* ---------- 연결 ---------- */
+let heartbeatAt = 0;
+async function connectWorld(){
+  updateLiveChip();
+  try{
+    await loadFirebase();
+    if(!(firebase.apps && firebase.apps.length)) firebase.initializeApp(FB_CFG);
+    NET.db = firebase.database();
+    S.netMode = 'live';
+    NET.db.ref('.info/serverTimeOffset').on('value', (s) => { srvOff = Number(s.val()) || 0; });
+    NET.db.ref('.info/connected').on('value', (s) => {
+      NET.online = !!s.val();
+      updateLiveChip();
+      if(NET.online && NET.ready){ lastPush = 0; pushMe(); }
+    });
+
+    await seedWorld();
+
+    const meRef = R('/players/' + MY.id);
+    const meRes = await meRef.transaction(cur => {
+      if(cur) return;                                    // 기존 기록은 그대로
+      return { name: MY.name, cash: Math.round(S.cash), incomePerSec: 0, tileCount: 0,
+               lastActiveAt: srvNow(), createdAt: srvNow(), ai: false };
+    });
+    const me = (meRes && meRes.snapshot && meRes.snapshot.val()) || null;
+
+    const tilesSnap = await R('/tiles').once('value');
+    onTiles(tilesSnap.val() || {}, true);
+
+    if(me){
+      if(me.name && !MY.nameSet) MY.name = String(me.name).slice(0, 12);
+      const dbCash = Number(me.cash);
+      if(Number.isFinite(dbCash)){
+        S.cash = (S.savedPid === MY.id) ? Math.max(S.cash, dbCash) : Math.max(0, dbCash);
+      }
+    }
+    MY.nameSet = true;
+    try{ localStorage.setItem(NAME_KEY, MY.name); }catch(e){}
+    NET.ready = true;
+
+    onPlayers((await R('/players').once('value')).val() || {});
+    offlineCredit(me);
+
+    R('/tiles').on('value', (s) => { onTiles(s.val() || {}, false); });
+    R('/players').on('value', (s) => onPlayers(s.val() || {}));
+    watchClaims();
+
+    lastPush = 0; pushMe();
+    if(!heartbeatAt){
+      heartbeatAt = setInterval(() => {
+        if(document.hidden) return;
+        lastPush = 0; pushMe();
+      }, 6000);
+      document.addEventListener('visibilitychange', () => {
+        if(!document.hidden){ lastPush = 0; pushMe(); }
+      });
+      window.addEventListener('pagehide', () => { try{ lastPush = 0; pushMe(); }catch(e){} });
+      setInterval(() => reclaimInactive(false), 180000);
+    }
+
+    renderHUD();
+    afterWorldReady();
+    reclaimInactive(true);
+  }catch(e){
+    goSolo('🌐 멀티 서버에 연결하지 못했어요 · 혼자 플레이로 이어갑니다');
+  }
+}
+
+function offlineCredit(me){
+  const last = Number(me && me.lastActiveAt) || 0;
+  if(!last) return;
+  const el = clamp((srvNow() - last) / 1000, 0, OFFLINE_CAP);
+  if(el < 120 || S.income <= 0) return;
+  const gain = S.income * el * OFFLINE_RATE;
+  if(gain < 500) return;
+  S.cash += gain;
+  const span = el >= 3600 ? (el / 3600).toFixed(1) + '시간' : Math.round(el / 60) + '분';
+  setTimeout(() => toast(`🕒 부재중 수익 +${fmtShort(gain)}원 · ${span} 동안`), 900);
+  lastPush = 0; pushMe(); saveGame();
+}
+
+function goSolo(reason){
+  if(S.netMode === 'solo') return;
+  S.netMode = 'solo';
+  NET.ready = false;
+  updateLiveChip();
+  soloWorld(Date.now());
+  rebuildTiles();
+  recalc();
+  // 오프라인 보상(저장 시각 기준 · 최대 8시간의 30%)
+  if(S.savedTs && S.income > 0){
+    const el = clamp((Date.now() - S.savedTs) / 1000, 0, OFFLINE_CAP);
+    if(el > 120){
+      const gain = S.income * el * OFFLINE_RATE;
+      if(gain >= 500) setTimeout(() => toast(`🕒 부재중 수익 +${fmtShort(gain)}원`), 900);
+      S.cash += gain;
+    }
+  }
+  renderAll();
+  afterWorldReady();
+  if(reason) setTimeout(() => toast(reason), 700);
+}
+
+function afterWorldReady(){
+  updateLiveChip();
+  rankCache = null;
+  renderHUD();
+  if(S.selected) renderSheet();
+  if(S.myCount === 0) beginOnboarding();
+  else { S.starterKey = null; removeStarterBeacon(); removeStarterLabel(); centerOnMine(); }
+  if(map.getSource('tiles-fill')) pushFloors();
+}
+
+/* =========================================================================
+   14-c. 순위표 · 이름 바꾸기
+   ========================================================================= */
+let rankCache = null;
+function rankingRows(){
+  if(rankCache) return rankCache;
+  countOwners();
+  const agg = new Map();
+  for(const [pid, p] of Object.entries(NET.players || {})){
+    agg.set(pid, { pid, name: p.name || '참가자', ai: !!p.ai, tiles: 0, income: 0,
+                   cash: Math.max(0, Number(p.cash) || 0) });
+  }
+  for(const t of S.tileArr){
+    if(!t.owner) continue;
+    let a = agg.get(t.owner);
+    if(!a){ a = { pid: t.owner, name: t.ownerName || '참가자', ai: false, tiles: 0, income: 0, cash: 0 }; agg.set(t.owner, a); }
+    a.tiles++;
+    a.income += tileIncomeWith(t, t.lvl, t.owner);
+    if(t.ownerName && t.owner !== MY.id) a.name = t.ownerName;
+  }
+  let me = agg.get(MY.id);
+  if(!me){ me = { pid: MY.id, name: MY.name, ai: false, tiles: 0, income: 0, cash: 0 }; agg.set(MY.id, me); }
+  me.name = MY.name; me.tiles = S.myCount; me.income = S.income; me.cash = S.cash;
+  const rows = [...agg.values()].filter(r => r.tiles > 0 || r.pid === MY.id);
+  rows.sort((a, b) => (b.income - a.income) || (b.cash - a.cash) || (b.tiles - a.tiles));
+  rows.forEach((r, i) => { r.rank = i + 1; r.me = r.pid === MY.id; });
+  rankCache = rows;
+  return rows;
+}
+const rankOpen = () => document.getElementById('rankModal').classList.contains('on');
+function rankRowHtml(r){
+  const medal = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : String(r.rank);
+  return `<div class="rrow${r.me ? ' me' : ''}">
+      <span class="rk m${r.rank <= 3 ? r.rank : ''}">${medal}</span>
+      <span class="rn">${esc(r.name)}${r.me ? '<em>나</em>' : ''}${r.ai ? '<s>AI</s>' : ''}</span>
+      <span class="rv">${Math.round(r.income).toLocaleString()}원/초</span>
+      <span class="rt">${r.tiles}칸</span>
+    </div>`;
+}
+function renderRank(){
+  const rows = rankingRows();
+  const list = document.getElementById('rankList');
+  if(!list) return;
+  const top = rows.slice(0, 10);
+  list.innerHTML = top.map(rankRowHtml).join('') || '<div class="msub">아직 참가자가 없어요</div>';
+  const me = rows.find(r => r.me);
+  document.getElementById('rankMe').innerHTML = (me && me.rank > 10) ? rankRowHtml(me) : '';
+  const sub = document.getElementById('rankSub');
+  sub.textContent = S.netMode === 'live'
+    ? `초당 수익 순 · 참가자 ${rows.length}명 · 3일 미접속 땅은 자동으로 빈 땅이 돼요`
+    : '혼자 플레이 중 · 경쟁 땅은 연습용이에요';
+}
+function openRank(){
+  renderRank();
+  const m = document.getElementById('rankModal');
+  m.classList.add('on');
+  m.setAttribute('aria-hidden', 'false');
+}
+function closeModal(id){
+  const m = document.getElementById(id);
+  if(!m) return;
+  m.classList.remove('on');
+  m.setAttribute('aria-hidden', 'true');
+}
+function openName(){
+  const inp = document.getElementById('nameInput');
+  const m = document.getElementById('nameModal');
+  inp.value = MY.name;
+  m.classList.add('on');
+  m.setAttribute('aria-hidden', 'false');
+  setTimeout(() => { try{ inp.focus(); inp.select(); }catch(e){} }, 70);
+}
+function saveName(){
+  const inp = document.getElementById('nameInput');
+  let v = String(inp.value || '').trim().replace(/[<>"'`]/g, '').replace(/\s+/g, ' ').slice(0, 12);
+  if(!v) v = '수원시민';
+  MY.name = v; MY.nameSet = true;
+  try{ localStorage.setItem(NAME_KEY, v); }catch(e){}
+  closeModal('nameModal');
+  if(S.netMode === 'live' && NET.ready && NET.db){
+    R('/players/' + MY.id).update({ name: v }).catch(() => {});
+    const batch = {};
+    let n = 0;
+    for(const t of S.tileArr){
+      if(t.owner !== MY.id) continue;
+      t.ownerName = v; t.parts = null; writeTile(t);
+      batch['tiles/' + t.k + '/ownerName'] = v;
+      n++;
+    }
+    if(n) R('').update(batch).catch(() => {});
+    lastPush = 0; pushMe();
+  }
+  rankCache = null;
+  renderHUD();
+  if(S.selected) renderSheet();
+  saveGame();
+  toast('참가자 이름: ' + v);
+}
+
+/* =========================================================================
    15. 지도 로드 · 첫 땅 선택
    ========================================================================= */
 let mapReady = false;
@@ -1775,7 +2572,14 @@ map.on('load', () => {
   addLabels();
   mapReady = true;
 
-  // ---- 첫 땅 정하기: 시트 위 화면 중앙에 가장 가까운 '공터' ----
+  showHotLabels(S.stage >= 4);
+  renderAll();
+  if(NET.ready || S.netMode === 'solo') afterWorldReady();
+});
+
+/* ---- 온보딩 · 카메라 ---- */
+let onboardingWanted = false;
+function pickStarterTile(){
   const can = map.getCanvas();
   const tx = can.clientWidth / 2, ty = can.clientHeight * 0.42;
   let best = null, bd = Infinity;
@@ -1787,42 +2591,44 @@ map.on('load', () => {
     if(hotSet.has(t.k)) score += 70;                 // 핫스팟 라벨과 겹치지 않게
     if(t.nv >= 0.30) score += 26;                    // 주인 없는 건물이 있는 칸은 뒤로
     const freeN = neighborsOf(t).filter(n => !n.owner).length;
-    score += Math.max(0, 4 - freeN) * 12;           // 사방이 트인 곳을 첫 땅으로
+    score += Math.max(0, 4 - freeN) * 12;            // 사방이 트인 곳을 첫 땅으로
     if(score < bd){ bd = score; best = t; }
   }
-  // 저장본에서 이어하면 내 땅 근처로 카메라를 옮긴다
-  if(S.loadedFromSave && S.myCount > 0){
-    const mine = [...S.tiles.values()].filter(t => t.owner === 'me');
-    const cc = mine.reduce((a, t) => { const c = tileCenter(t.c, t.r); return { lng:a.lng + c.lng/mine.length, lat:a.lat + c.lat/mine.length }; }, { lng:0, lat:0 });
-    map.jumpTo({ center: [cc.lng, cc.lat] });
-  }
-
-  if(best){
-    S.starterKey = best.k;
-    if(!S.loadedFromSave && S.myCount === 0){
-      const cc = tileCenter(best.c, best.r);
-      map.jumpTo({ center: [cc.lng, cc.lat] });   // 첫 땅을 화면 한가운데로
-      makeStarterBeacon(best);
-      makeStarterLabel(best);
-      S.selected = best.k;
-    }
-  }
-
-  // 저장본에서 이어하면 저장된 첫 땅은 반값 대상에서 뺀다
-  if(S.loadedFromSave || S.myCount > 0){
-    S.starterKey = null;
-  }
-
-  showHotLabels(S.stage >= 4);
+  return best;
+}
+function beginOnboarding(){
+  if(S.myCount > 0) return;
+  if(!mapReady){ onboardingWanted = true; return; }
+  onboardingWanted = false;
+  const t = pickStarterTile();
+  if(!t) return;
+  S.starterKey = t.k;
+  const cc = tileCenter(t.c, t.r);
+  map.jumpTo({ center: [cc.lng, cc.lat] });          // 첫 땅을 화면 한가운데로
+  makeStarterBeacon(t);
+  makeStarterLabel(t);
+  S.selected = t.k;
   renderAll();
-  if(S.myCount === 0) toast('반짝이는 땅이 첫 땅이에요');
-});
+  toast('반짝이는 땅이 첫 땅이에요');
+}
+function centerOnMine(){
+  if(S.centered || !mapReady) return;
+  const mine = S.tileArr.filter(t => t.owner === MY.id);
+  if(!mine.length) return;
+  S.centered = true;
+  const cc = mine.reduce((a, t) => {
+    const c = tileCenter(t.c, t.r);
+    return { lng: a.lng + c.lng/mine.length, lat: a.lat + c.lat/mine.length };
+  }, { lng:0, lat:0 });
+  map.jumpTo({ center: [cc.lng, cc.lat] });
+}
 
 /* =========================================================================
    16. 렌더 루프
    ========================================================================= */
 let lastT = performance.now();
 let t0 = performance.now();
+let clsAt = 0;
 function frame(now){
   const dt = Math.min(0.12, (now - lastT) / 1000);
   lastT = now;
@@ -1861,6 +2667,9 @@ function frame(now){
     $('#cashAmt').textContent = cashTxt(S.cash);
   }
 
+  /* 보호 만료·색 변화 (1초) */
+  if(now - clsAt > 1000){ clsAt = now; refreshClasses(); }
+
   /* 저장 (5초) */
   if(now - saveAt > 5000){ saveAt = now; saveGame(); }
 
@@ -1872,10 +2681,7 @@ function frame(now){
    17. 시작
    ========================================================================= */
 rebuildTiles();
-if(loadGame()){
-  // 저장본 복원 후에도 첫 땅·건물이 제대로 보이게
-  rebuildTiles();
-}
+loadGame();
 recalc();
 renderAll();
 
@@ -1889,6 +2695,7 @@ const readyTimer = setInterval(()=>{
   }
 }, 100);
 requestAnimationFrame(frame);
+connectWorld();      // 실시간 세계 연결 — 실패하면 혼자 플레이로 이어진다
 
 /* 테스트용 디버그 훅 (배포 전 확인에 쓴다) */
 window.__threeInfo = () => {
@@ -1917,10 +2724,18 @@ window.__game = {
   state: S,
   income: () => S.income,
   buy: () => { const t = S.tiles.get(S.selected); if(t) buyTile(t); },
+  buyAt: (k) => { const t = S.tiles.get(k); if(t){ S.selected = k; buyTile(t); } },
   build: () => { const t = S.tiles.get(S.selected); if(t) buildTile(t); },
+  take: () => { const t = S.tiles.get(S.selected); if(t) takeTile(t); },
   select: (k) => selectTile(k),
   tap: (x, y) => { const h = pickTile(x, y); return h && (h.blocked ? 'blocked' : h.k); },
   rebuild: rebuildTiles,
+  net: NET, me: MY,
+};
+window.__world = {
+  net: NET, me: MY, srvNow, rankingRows, reclaimInactive, pushMe, saveName, openRank,
+  closeModal, beginOnboarding, centerOnMine,
+  lmOf, hotSet, tileIncomeWith, takeoverCost, protLeft, protMins, ownCls, options: { MAX_LV, PROT_MS, RECLAIM_MS },
 };
 </script>
 </body>

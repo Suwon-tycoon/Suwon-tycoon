@@ -1076,13 +1076,11 @@ const timer = setInterval(()=>{
 }, 100);
 
 window.addEventListener('resize', ()=>{
-  const c = map.getCanvas();
   map.resize();
-  if(hybridLayer.renderer){
-    hybridLayer.bw = c.width; hybridLayer.bh = c.height;
-    hybridLayer.renderer.setPixelRatio(1);
-    hybridLayer.renderer.setSize(c.width, c.height, false);
-  }
+  /* 캔버스 크기는 MapLibre가 정한다. 여기서 three.js로 setSize를 부르면
+     MapLibre가 막 바꾼 canvas.width를 옛 값으로 되돌려 버리므로,
+     다음 프레임에서 실제 버퍼 크기를 읽어 맞추도록 표시만 해 둔다. */
+  hybridLayer.bw = -1; hybridLayer.bh = -1;
 });
 </script>
 </body>

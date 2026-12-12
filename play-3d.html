@@ -408,7 +408,7 @@ const BLDS = [ null,
 ];
 const MAX_LV = 20;
 /* 단계별 건물 높이(그림자·카메라가 쓴다) — 칸 폭 285m 기준, 706m가 수원 그랜드 타워 */
-const BLD_H = [0,150,166,184,203,224,246,270,296,324,354,386,420,454,490,526,562,598,634,670,706];
+const BLD_H = [0,150,166,184,203,224,246,270,296,324,354,386,420,454,490,760,830,900,970,1050,1140];
 const TAKEOVER_MULT = 1.35;
 const START_CASH = 5000000;
 const STARTER_PRICE = 450000;
@@ -998,6 +998,9 @@ const CONE6 = new THREE.ConeGeometry(0.5, 1, 6, 1);
 const CYL   = new THREE.CylinderGeometry(0.5, 0.5, 1, 16);
 const CYL8  = new THREE.CylinderGeometry(0.5, 0.5, 1, 8);
 const PLANE = new THREE.PlaneGeometry(1,1);
+/* 발광 링 — 수평으로 눕힌 얇은 고리 */
+const RING  = new THREE.RingGeometry(0.34, 0.5, 16, 1);
+RING.rotateX(-Math.PI/2);
 
 function mat4(x, y, z, ry, sx, sy, sz){
   return new THREE.Matrix4()
@@ -1302,8 +1305,8 @@ const WALLS = [0xffffff, 0xfff8ec, 0xf2f7ff, 0xf9f3ff, 0xfff0f3, 0xf4ffec];
 const N_ROOFS = [0xe9e3d6, 0xdfd8c7, 0xf0ebe0, 0xd6cebc, 0xe4dccb];
 const N_WALLS = [0xf8f5ee, 0xefeae1, 0xf3f0e8];
 
-const K = { solid:18, wall:6, glass:9, gold:10, roof:4, leaf:3, pole:4 };
-const KINDS = ['solid','wall','glass','gold','roof','leaf','pole'];
+const K = { solid:18, wall:6, glass:9, gold:10, goldc:6, roof:4, leaf:4, pole:4, neon:36, halo:4, beam:3 };
+const KINDS = ['solid','wall','glass','gold','goldc','roof','leaf','pole','neon','halo','beam'];
 const N = S.tileArr.length;
 
 const instMatSolid = new THREE.MeshStandardMaterial({ roughness:0.95, metalness:0, flatShading:true, side:THREE.DoubleSide });
@@ -1311,6 +1314,10 @@ const instMatWall  = new THREE.MeshStandardMaterial({ roughness:0.72, metalness:
 const instMatGlass = new THREE.MeshStandardMaterial({ roughness:0.22, metalness:0.18, map:curtainTexture(), flatShading:true, side:THREE.DoubleSide });
 const instMatGold  = new THREE.MeshStandardMaterial({ roughness:0.34, metalness:0.45, flatShading:true, side:THREE.DoubleSide });
 const instMatLeaf  = new THREE.MeshStandardMaterial({ roughness:0.9, metalness:0, flatShading:true, side:THREE.DoubleSide });
+/* Lv.15+ 발광 장식 — 조명을 받지 않는 unlit 소재라 지도 위에서도 스스로 빛난다 */
+const instMatNeon  = new THREE.MeshBasicMaterial({ side:THREE.DoubleSide });
+const instMatHalo  = new THREE.MeshBasicMaterial({ side:THREE.DoubleSide, transparent:true, opacity:0.94, depthWrite:false });
+const instMatBeam  = new THREE.MeshBasicMaterial({ side:THREE.DoubleSide, transparent:true, opacity:0.42, depthWrite:false, blending:THREE.AdditiveBlending });
 
 function makeInst(geo, mat, per, name){
   const m = new THREE.InstancedMesh(geo, mat, Math.max(1, N*per));
@@ -1333,7 +1340,12 @@ const INST = {
   roof:  makeInst(CONE4, instMatSolid, K.roof,  'roof'),
   leaf:  makeInst(CONE6, instMatLeaf,  K.leaf,  'leaf'),
   pole:  makeInst(CYL8,  instMatSolid, K.pole,  'pole'),
+  goldc: makeInst(CONE4, instMatNeon,  K.goldc, 'goldc'),
+  neon:  makeInst(BOX,   instMatNeon,  K.neon,  'neon'),
+  halo:  makeInst(RING,  instMatHalo,  K.halo,  'halo'),
+  beam:  makeInst(CYL8,  instMatBeam,  K.beam,  'beam'),
 };
+/* 집기 판정은 몸통(상자·유리·기둥)만 — 발광 장식은 눌러도 칸이 잡히지 않게 뺀다 */
 const pickables = [INST.solid, INST.wall, INST.glass, INST.gold, INST.roof, INST.leaf, INST.pole];
 
 /* 칸 그림자 */
@@ -1358,7 +1370,8 @@ function treeParts(P, bx, bz, ox, oz, s){
 
 /* ---------- 20단계 건물 모양 ----------
    상자·원뿔·기둥 부품만 조합해 단계마다 실루엣을 바꾼다. 부품은 부품 종류별
-   InstancedMesh 하나로 묶이므로, 단계가 20개여도 draw call은 7개 그대로다. */
+   InstancedMesh 하나로 묶이므로, 단계가 20개여도 건물 draw call은 재질·모양 종류 수(11개)로 고정된다.
+   Lv.15+ 전용 발광 장식(neon·halo·beam)과 금 원뿔(goldc)이 더해져 이전 7개 → 11개. */
 function tierBuilding(P, put, b, t, own, cls, r){
   const r1 = r[0], r2 = r[1], r3 = r[2], r4 = r[3];
   const L = t.lvl;
@@ -1372,6 +1385,9 @@ function tierBuilding(P, put, b, t, own, cls, r){
   const glassB  = mixHex(0x8dbdf0, own.rim, 0.16);    // 진한 유리
   const goldA   = cls === 'me' ? 0xffcf4d : (cls === 'rival' ? 0xffb270 : 0x8ef0c2);
   const goldB   = mixHex(goldA, 0xffffff, 0.5);
+  const beamC   = mixHex(goldA, 0xffffff, 0.62);   // 빛기둥 색 — 팀 색을 머금은 밝은 빛
+  const glassHi = mixHex(0x101b33, own.rim, 0.30);   // Lv.15+ 다크 커튼월 — 금빛 장식이 도드라진다
+  const glassHiL = mixHex(0x24365c, own.rim, 0.26);
   const stone   = 0xfffdf8, stone2 = 0xf1ede3;
   const roofCap = mixHex(roofCol, 0x8f98a6, 0.62);   // 평지붕 상판 — 채도 낮춘 회색빛
 
@@ -1381,6 +1397,17 @@ function tierBuilding(P, put, b, t, own, cls, r){
   const D_ = (x,y,z,w,h,d,c) => put(P.gold, x,y,z,w,h,d,c);
   const C_ = (x,y,z,w,h,d,c) => put(P.roof, x,y,z,w,h,d,c);
   const P_ = (x,y,z,w,h,d,c) => put(P.pole, x,y,z,w,h,d,c);
+  const K_ = (x,y,z,w,h,d,c,a) => put(P.goldc,x,y,z,w,h,d,c,a);
+  const N_ = (x,y,z,w,h,d,c,a) => put(P.neon, x,y,z,w,h,d,c,a);
+  const R_ = (x,y,z,w,h,d,c) => put(P.halo, x,y,z,w,h,d,c);
+  const B_ = (x,y,z,w,h,d,c) => put(P.beam, x,y,z,w,h,d,c);
+  const ring = (y,diam,thick,c,segs) => {          // 납작한 고리를 8~12각 박스로
+    const rr = diam*0.5, segLen = 2*rr*Math.tan(Math.PI/segs)*1.04;
+    for(let i=0;i<segs;i++){
+      const a = (i/segs)*Math.PI*2;
+      put(P.neon, Math.cos(a)*rr, y, Math.sin(a)*rr, segLen, thick, thick*1.7, c, a + Math.PI/2);
+    }
+  };
   const band = (y,w,d,c,th) => put(P.solid, 0, y, 0, w, th || 7, d, c || accent);
   const tree = (x,z,s) => treeParts(P, b.x, b.z, x, z, s);
 
@@ -1569,105 +1596,244 @@ function tierBuilding(P, put, b, t, own, cls, r){
     S_(0, Y0+ph+8+th*0.58, 0, 118, 24, 54, stone2);
     G_(0, Y0+ph+8+th*0.58, 27, 104, 20, 6, glassA);
 
-  } else if(L === 15){                           /* 랜드마크 호텔 — 캐노피 + 금색 왕관 + 안테나 */
-    const w = 130 + r1*10, d = 118 + r2*8;
-    W_(0, Y0+H/2, 0, w, H, d, wallCol);
-    G_(0, Y0+52, 0, w+10, 88, d+10, glassA);
-    S_(0, Y0+96, 0, w*1.26, 9, d*1.26, stone);
-    for(let k=1;k<=4;k++) band(Y0+H*(0.22 + k*0.16), w*1.02, d*1.02, accent, 7);
-    G_(0, Y0+H*0.82, 0, w*1.012, H*0.22, d*1.012, glassB);
-    S_(0, Y0+H+3, 0, w*1.08, 12, d*1.08, stone);
-    D_(0, Y0+H+13, 0, w*0.66, 16, d*0.66, goldA);
-    P_(0, Y0+H+40, 0, 5, 44, 5, goldB);
-    D_(0, Y0+H+62, 0, 13, 13, 13, goldB);
-    W_(w*0.62, Y0+70, d*0.2, 54, 140, 84, wallCol);
-    S_(w*0.62, Y0+142, d*0.2, 58, 8, 88, roofCap);
-
-  } else if(L === 16){                           /* 다이아몬드 타워 — 좁아지는 몸체 + 보석 왕관 */
-    const w = 140 + r1*10, d = 122 + r2*8;
-    const h1 = H*0.22, h2 = H*0.30, h3 = H*0.34;
-    W_(0, Y0+h1/2, 0, w, h1, d, wallCol);
-    G_(0, Y0+h1+h2/2, 0, w*0.88, h2, d*0.88, glassB);
-    S_(0, Y0+h1+h2+2, 0, w*0.94, 9, d*0.94, stone);
-    G_(0, Y0+h1+h2+h3/2+6, 0, w*0.68, h3, d*0.68, glassA);
-    for(let k=1;k<=3;k++) band(Y0+h1+h2+h3*(k/4)+6, w*0.70, d*0.70, stone, 6);
-    for(const sx of [-1, 1]){
-      D_(sx*w*0.36, Y0+h1+h2+34, 0, 12, 62, 12, goldA);
-      D_(sx*w*0.26, Y0+h1+h2+10, 0, 10, 24, 10, goldB);
-    }
-    D_(0, Y0+h1+h2+h3+4, 0, w*0.58, 8, d*0.58, goldB);
-    C_(0, Y0+h1+h2+h3+8+38, 0, w*0.5, 76, d*0.5, goldA);
-    P_(0, Y0+h1+h2+h3+8+86, 0, 4, 30, 4, goldB);
-
-  } else if(L === 17){                           /* 스카이 라운지 — 상층 유리 + 튀어나온 전망 데크 */
-    const w = 120 + r1*8, d = 110 + r2*8;
-    W_(0, Y0+H/2, 0, w, H, d, wallCol);
-    G_(0, Y0+H*0.66, 0, w*1.015, H*0.34, d*1.015, glassB);
-    for(let k=1;k<=4;k++) band(Y0+H*(k/6.4), w*1.03, d*1.03, accent, 7);
-    S_(0, Y0+H*0.86, 0, w*1.66, 10, d*1.66, stone);
-    G_(0, Y0+H*0.90, 0, w*1.34, 46, d*1.34, glassA);
-    D_(0, Y0+H*0.86+15, 0, w*1.64, 6, d*1.64, goldA);
-    S_(0, Y0+H+2, 0, w*1.02, 11, d*1.02, stone);
-    S_(0, Y0+H+13, 0, w*0.5, 22, d*0.5, stone2);
-    P_(0, Y0+H+48, 0, 4, 44, 4, 0xd3dde9);
-
-  } else if(L === 18){                           /* 메가 타워 — 3단 세트백 */
-    const t1h = H*0.36, t2h = H*0.32, t3h = H - t1h - t2h - 20;
-    W_(0, Y0+t1h/2, 0, 170, t1h, 140, wallCol);
-    for(let k=1;k<=3;k++) put(P.solid, 0, Y0+t1h*(k/4), 0, 174, 7, 144, accent);
-    G_(0, Y0+46, 75, 168, 66, 8, glassA);
-    S_(0, Y0+t1h+2, 0, 190, 9, 158, stone);
-    W_(0, Y0+t1h+8+t2h/2, 0, 156, t2h, 132, wallCol);
-    for(let k=1;k<=2;k++) put(P.solid, 0, Y0+t1h+8+t2h*(k/3), 0, 160, 7, 136, mixHex(accent,0xffffff,0.3));
-    S_(0, Y0+t1h+8+t2h+2, 0, 162, 9, 138, stone);
-    W_(0, Y0+t1h+t2h+14+t3h/2, 0, 128, t3h, 112, wallCol);
-    G_(0, Y0+t1h+t2h+14+t3h*0.58, 0, 130, t3h*0.44, 114, glassB);
-    S_(0, Y0+H+2, 0, 132, 12, 116, stone);
-    D_(0, Y0+H+13, 0, 128, 8, 112, goldA);
-    D_(0, Y0+H+21, 0, 90, 8, 80, goldB);
-    P_(-40, Y0+H+40, 0, 5, 30, 5, goldB);
-    P_( 40, Y0+H+40, 0, 5, 30, 5, goldB);
-
-  } else if(L === 19){                           /* 크라운 스파이어 — 금 기둥 왕관 + 첨탑 */
-    const w = 126 + r1*10, d = 114 + r2*8;
-    W_(0, Y0+H/2, 0, w, H, d, wallCol);
-    G_(0, Y0+H*0.5, 0, w*1.015, H*0.5, d*1.015, glassB);
-    for(let k=1;k<=5;k++) band(Y0+H*(k/7), w*1.03, d*1.03, accent, 7);
-    S_(0, Y0+H+2, 0, w*1.10, 12, d*1.10, stone);
-    for(const [sx, sz] of [[-1,-1],[1,-1],[-1,1],[1,1]]) D_(sx*w*0.42, Y0+H+46, sz*d*0.42, 14, 68, 14, goldA);
-    D_(0, Y0+H+86, 0, w*0.96, 10, d*0.96, goldA);
-    D_(0, Y0+H+96, 0, w*0.5, 12, d*0.5, goldB);
-    P_(0, Y0+H+140, 0, 6, 90, 6, goldB);
-    D_(0, Y0+H+188, 0, 16, 16, 16, goldB);
-
-  } else {                                       /* Lv.20 수원 그랜드 타워 */
-    const pw = 200 + r1*8, pd = 162 + r2*6, ph = 64;
+  } else if(L === 15){                           /* 랜드마크 호텔 — 대형 포디움 + 3단 셋백 유리 마천루 + 골드 수직 리브 */
+    const pw = 240, pd = 202, ph = 90;
     S_(0, Y0+ph/2, 0, pw, ph, pd, stone2);
-    G_(0, Y0+ph*0.5, pd/2, pw*0.9, ph*0.7, 8, glassA);
-    G_(0, Y0+ph*0.5, -pd/2, pw*0.9, ph*0.7, 8, glassA);
-    S_(0, Y0+ph+2, 0, pw*0.92, 8, pd*0.92, stone);
-    const tw = 132, td = 118, th = H - ph - 22;
-    G_(0, Y0+ph+10+th/2, 0, tw, th, td, glassB);
-    for(let k=1;k<=5;k++) band(Y0+ph+10+th*(k/6.2), tw*1.03, td*1.03, goldA, 8);
-    for(const [sx, sz] of [[-1,-1],[1,-1],[-1,1],[1,1]]) D_(sx*tw*0.5, Y0+ph+10+th*0.55, sz*td*0.5, 10, th*1.1, 10, stone);
-    S_(0, Y0+ph+10+th+4, 0, tw*1.14, 14, td*1.14, stone);
-    D_(0, Y0+ph+10+th+20, 0, tw*0.9, 16, td*0.9, goldA);
-    S_(0, Y0+ph+10+th+33, 0, tw*0.56, 26, td*0.56, stone2);
-    D_(0, Y0+ph+10+th+53, 0, tw*0.58, 8, td*0.58, goldB);
-    P_(-26, Y0+ph+10+th+96, 0, 6, 66, 6, goldB);
-    P_( 26, Y0+ph+10+th+96, 0, 6, 66, 6, goldB);
-    D_(-26, Y0+ph+10+th+132, 0, 13, 13, 13, goldB);
-    D_( 26, Y0+ph+10+th+132, 0, 13, 13, 13, goldB);
+    G_(0, Y0+44, pd/2+2, pw*0.84, 68, 8, glassHiL);
+    G_(0, Y0+44, -pd/2-2, pw*0.84, 68, 8, glassHiL);
+    S_(0, Y0+8, pd/2+24, pw*0.66, 16, 44, stone);
+    S_(0, Y0+ph+5, 0, pw+18, 10, pd+18, stone);
+    N_(0, Y0+ph+14, 0, pw+20, 8, pd+20, goldA);
+    N_(0, Y0+ph+20, 0, pw+22, 3.4, pd+22, beamC);
+    const tby = Y0+ph+23;
+    const t1w = 200, t1d = 178, t2w = 156, t2d = 138, t3w = 112, t3d = 98;
+    const span15 = Math.max(120, H - tby - 170);      // 세 단 + 사이 띠가 H까지 차도록
+    const t1h = span15*0.437, t2h = span15*0.322, t3h = span15*0.241;
+    W_(0, tby+t1h/2, 0, t1w, t1h, t1d, wallCol);
+    G_(0, tby+t1h*0.52, 0, t1w+5, t1h*0.84, t1d+5, glassHi);
+    for(const sx of [-0.40, 0, 0.40]){
+      N_(sx*t1w, tby+t1h/2, t1d/2+4, 8, t1h*0.96, 8, goldA);
+      N_(sx*t1w, tby+t1h/2, -t1d/2-4, 8, t1h*0.96, 8, goldA);
+    }
+    S_(0, tby+t1h+5, 0, t1w+20, 10, t1d+20, stone);
+    N_(0, tby+t1h+14, 0, t1w+22, 8, t1d+22, goldA);
+    const tby2 = tby+t1h+22;
+    W_(0, tby2+t2h/2, 0, t2w, t2h, t2d, wallCol);
+    G_(0, tby2+t2h*0.5, 0, t2w+5, t2h*0.86, t2d+5, glassHiL);
+    for(const sx of [-0.42, 0.42]){
+      N_(sx*t2w, tby2+t2h/2, t2d/2+4, 7, t2h*0.96, 7, goldA);
+      N_(sx*t2w, tby2+t2h/2, -t2d/2-4, 7, t2h*0.96, 7, goldA);
+    }
+    S_(0, tby2+t2h+5, 0, t2w+18, 10, t2d+18, stone);
+    N_(0, tby2+t2h+14, 0, t2w+20, 8, t2d+20, goldA);
+    const tby3 = tby2+t2h+22;
+    W_(0, tby3+t3h/2, 0, t3w, t3h, t3d, wallCol);
+    G_(0, tby3+t3h*0.56, 0, t3w+5, t3h*0.88, t3d+5, glassHi);
+    for(const sx of [-0.44, 0.44]){
+      N_(sx*t3w, tby3+t3h/2, t3d/2+4, 7, t3h*0.96, 7, goldA);
+      N_(sx*t3w, tby3+t3h/2, -t3d/2-4, 7, t3h*0.96, 7, goldA);
+    }
+    const cy15 = tby3+t3h+6;
+    S_(0, cy15+6, 0, t3w+16, 12, t3d+16, stone);
+    N_(0, cy15+18, 0, t3w*0.9, 20, t3d*0.9, goldA);
+    R_(0, cy15+34, 0, t3w*1.02, 6, t3w*1.02, goldA);
+    R_(0, cy15+30, 0, t3w*1.30, 6, t3d*1.30, goldA);
+    K_(0, cy15+74, 0, 42, 92, 42, goldB);
+    B_(0, cy15+140, 0, 12, 200, 12, beamC);
+
+  } else if(L === 16){                           /* 다이아몬드 타워 — 다이아 커팅 트윈 타워 + 스카이 브리지 + 캔틸레버 전망 데크 */
+    const pw = 226, pd = 184, ph = 80;
+    G_(0, Y0+ph/2, 0, pw, ph, pd, glassHi);
+    S_(0, Y0+ph+4, 0, pw+14, 9, pd+14, stone);
+    N_(0, Y0+ph+12, 0, pw+16, 7, pd+16, goldA);
+    N_(0, Y0+ph+18, 0, pw+18, 3, pd+18, beamC);
+    const tby = Y0+ph+21, rot45 = Math.PI/4;
+    const th = Math.max(120, H - tby - 68);           // 왕관 끝이 H에 닿게
+    const seg16 = [[114, th*0.40, 0], [100, th*0.32, th*0.38], [86, th*0.28, th*0.68]];
+    for(const sx of [-58, 58]){
+      seg16.forEach(([w, h, dy], i) => {
+        const yy = tby+dy+h/2;
+        if(i === 1) put(P.glass, sx, yy, 0, w, h, w, glassHi, rot45);
+        else put(P.wall, sx, yy, 0, w, h, w, i === 0 ? wallCol : mixHex(wallCol, glassHiL, 0.45), rot45);
+        if(i === 0){
+          const d = w*0.707;
+          for(const [ox, oz] of [[1,0],[-1,0],[0,1],[0,-1]]) put(P.neon, sx+ox*d, yy, oz*d, 11, h, 11, goldA);
+        }
+      });
+      N_(sx, tby+th*0.38, 0, 110, 8, 110, goldA);
+      const cy16 = tby+th+4;
+      S_(sx, cy16, 0, 102, 10, 102, stone);
+      K_(sx, cy16+34, 0, 74, 60, 74, goldB, rot45);
+      R_(0, cy16+14, 0, 112, 6, 112, goldA);
+      R_(sx, cy16+12, 0, 124, 6, 124, goldA);
+      B_(sx, cy16+90, 0, 10, 165, 10, beamC);
+    }
+    const byy = tby+th*0.50;
+    S_(0, byy, 0, 150, 30, 52, stone2);
+    G_(0, byy, 27, 142, 22, 6, glassHiL);
+    G_(0, byy, -27, 142, 22, 6, glassHiL);
+    N_(0, byy-18, 0, 150, 4, 54, goldA);
+    S_(104, tby+th*0.68, 0, 74, 8, 96, stone);
+    G_(104, tby+th*0.68+10, 0, 70, 16, 92, glassHiL);
+    N_(104, tby+th*0.68-6, 0, 76, 3, 98, goldA);
+
+  } else if(L === 17){                           /* 스카이 라운지 — 비틀린 타워 + 상단 대형 크라운 링 + 스카이 라운지 */
+    const paw = 210, pad = 182, pah = 66;
+    S_(0, Y0+pah/2, 0, paw, pah, pad, stone2);
+    G_(0, Y0+40, pad/2+2, paw*0.9, 48, 8, glassHiL);
+    G_(0, Y0+40, -pad/2-2, paw*0.9, 48, 8, glassHiL);
+    S_(0, Y0+pah+4, 0, paw+14, 9, pad+14, stone);
+    N_(0, Y0+pah+12, 0, paw+16, 7, pad+16, goldA);
+    N_(0, Y0+pah+18, 0, paw+18, 3, pad+18, beamC);
+    const tby = Y0+pah+21;
+    const nSeg = 9, segH = Math.max(24, (H - tby - 131)/nSeg);
+    for(let i=0;i<nSeg;i++){
+      const a = (i/(nSeg-1)) * 0.95;                 // 0 → 약 54° 비틀림
+      const w = 126 - i*4.6;
+      if(i%2 === 0) put(P.wall, 0, tby+segH*(i+0.5), 0, w, segH*1.03, w, wallCol, a);
+      else          put(P.glass, 0, tby+segH*(i+0.5), 0, w, segH*1.03, w, glassHi, a);
+      if(i === 2 || i === 5 || i === 7) put(P.neon, 0, tby+segH*(i+1), 0, w+10, 3.2, w+10, goldA, a);
+    }
+    const ly = tby+segH*nSeg+8;
+    S_(0, ly, 0, 150, 10, 150, stone);
+    G_(0, ly+34, 0, 116, 58, 116, glassHiL);
+    N_(0, ly+8, 0, 132, 9, 132, goldA);
+    S_(0, ly+66, 0, 122, 10, 122, stone);
+    R_(0, ly+36, 0, 208, 6, 208, goldA);                 // 크라운 링
+    R_(0, ly+34, 0, 218, 6, 218, goldA);
+    R_(0, ly+64, 0, 162, 6, 162, goldA);                  // 위쪽 골드 링
+    K_(0, ly+96, 0, 62, 54, 62, goldB);
+    B_(0, ly+90, 0, 14, 220, 14, beamC);
+
+  } else if(L === 18){                           /* 메가 타워 — 트리플 타워 + 대성당형 중앙 타워 + 황금 돔 */
+    const paw = 246, pad = 206, pah = 80;
+    S_(0, Y0+pah/2, 0, paw, pah, pad, stone2);
+    G_(0, Y0+42, pad/2+2, paw*0.88, 54, 8, glassHiL);
+    G_(0, Y0+42, -pad/2-2, paw*0.88, 54, 8, glassHiL);
+    S_(0, Y0+pah+5, 0, paw+12, 10, pad+12, stone);
+    N_(0, Y0+pah+13, 0, paw+14, 8, pad+14, goldA);
+    N_(0, Y0+pah+19, 0, paw+16, 3.2, pad+16, beamC);
+    const tby = Y0+pah+22;
+    const cw = 136, cd = 122, ch = Math.max(140, H - tby - 158);
+    W_(0, tby+ch/2, 0, cw, ch, cd, wallCol);
+    G_(0, tby+ch*0.46, 0, cw+5, ch*0.60, cd+5, glassHi);
+    for(const sx of [-0.36, 0.36]) for(const sz of [-1, 1]){
+      put(P.neon, sx*cw, tby+ch*0.5, sz*cd/2, 10, ch*0.96, 10, goldA);
+    }
+    for(let k=0;k<3;k++){
+      const aw = cw*(0.32 - k*0.07), ah = ch*(0.24 - k*0.05);
+      G_(0, tby+ch*0.80 - k*8, cd/2+3, aw, ah, 6, glassHiL);
+    }
+    S_(0, tby+ch+5, 0, cw+20, 11, cd+20, stone);
+    N_(0, tby+ch+15, 0, cw*0.98, 14, cd*0.98, goldA);
+    // 황금 돔 — 낮고 넓은 금 원뿔 3단 + 링
+    R_(0, tby+ch+24, 0, cw*1.06, 6, cd*1.06, goldA);
+    K_(0, tby+ch+38, 0, cw*1.0, 28, cd*1.0, goldB);
+    K_(0, tby+ch+60, 0, cw*0.74, 30, cd*0.74, goldA);
+    R_(0, tby+ch+74, 0, cw*0.62, 6, cd*0.62, goldA);
+    K_(0, tby+ch+88, 0, cw*0.4, 26, cd*0.4, goldB);
+    K_(0, tby+ch+112, 0, 22, 48, 22, goldA);
+    B_(0, tby+ch+185, 0, 12, 185, 12, beamC);
+    for(const sx of [-94, 94]){
+      const tw = 80, td = 88, th18 = ch*0.64;
+      W_(sx, tby+th18/2, 0, tw, th18, td, wallCol);
+      G_(sx, tby+th18*0.66, 0, tw+5, th18*0.44, td+5, glassHiL);
+      N_(sx, tby+th18+8, 0, tw+12, 9, td+12, goldA);
+      K_(sx, tby+th18+36, 0, tw*0.9, 48, td*0.9, goldB);
+      N_(sx, tby+th18*0.34, td/2+3, tw*0.62, 4.5, 5, beamC);
+      N_(sx, tby+th18*0.34, -td/2-3, tw*0.62, 4.5, 5, beamC);
+    }
+
+  } else if(L === 19){                           /* 크라운 스파이어 — 초대형 크리스탈 피라미드 + 다중 골드 링 + 스카이 가든/헬리패드 */
+    const paw = 252, pad = 214, pah = 74;
+    S_(0, Y0+pah/2, 0, paw, pah, pad, stone2);
+    G_(0, Y0+38, pad/2+2, paw*0.9, 50, 8, glassHiL);
+    S_(0, Y0+pah+4, 0, paw+10, 9, pad+10, stone);
+    N_(0, Y0+pah+13, 0, paw+12, 7, pad+12, goldA);
+    N_(0, Y0+pah+19, 0, paw+14, 3.2, pad+14, beamC);
+    const tby = Y0+pah+22;
+    const nPy = 8, pyH = Math.max(28, (H - tby - 155)/nPy);
+    for(let i=0;i<nPy;i++){
+      const w = 236 - i*23;                          // 236 → 75
+      if(i%3 === 0) put(P.glass, 0, tby+pyH*(i+0.5), 0, w, pyH*1.02, w, glassHi, Math.PI/4);
+      else          put(P.wall,  0, tby+pyH*(i+0.5), 0, w, pyH*1.02, w, i%2 ? wallCol : mixHex(wallCol, glassHiL, 0.4), Math.PI/4);
+      if(i < nPy-1) N_(0, tby+pyH*(i+1), 0, w-6, 5, w-6, goldA);
+    }
+    const pyTop = tby+pyH*nPy;
+    R_(0, tby+pyH*2.1, 0, 240, 6, 240, goldA);
+    R_(0, tby+pyH*4.6, 0, 194, 6, 194, goldA);
+    R_(0, tby+pyH*6.6, 0, 146, 6, 146, goldA);
+    S_(0, pyTop+8, 0, 160, 12, 160, stone);
+    P_(0, pyTop+18, 0, 132, 8, 132, 0x7b8593);
+    R_(0, pyTop+22, 0, 140, 6, 140, goldA);
+    S_(0, pyTop+25, 0, 44, 3, 9, 0xf6f8ff);
+    S_(0, pyTop+25, 0, 9, 3, 40, 0xf6f8ff);
+    tree(-92, 62, 0.8); tree(92, -62, 0.85);
+    K_(0, pyTop+68, 0, 40, 92, 40, goldB);
+    K_(0, pyTop+132, 0, 18, 46, 18, goldA);
+    B_(0, pyTop+215, 0, 12, 250, 12, beamC);
+
+  } else {                                       /* Lv.20 수원 그랜드 타워 — 초고층 랜드마크 + 다단 황금 크라운 + 삼중 빛기둥 */
+    const pw = 264, pd = 224, ph = 116;
+    S_(0, Y0+ph/2, 0, pw, ph, pd, stone2);
+    G_(0, Y0+52, pd/2+2, pw*0.86, 74, 8, glassHiL);
+    G_(0, Y0+52, -pd/2-2, pw*0.86, 74, 8, glassHiL);
+    G_(pw/2+2, Y0+52, 0, 8, 74, pd*0.86, glassHiL);
+    G_(-pw/2-2, Y0+52, 0, 8, 74, pd*0.86, glassHiL);
+    S_(0, Y0+ph*0.5, 0, pw+10, 7, pd+10, stone);
+    for(const sx of [-0.36, -0.12, 0.12, 0.36]){
+      N_(sx*pw, Y0+ph*0.62, pd/2+6, 15, ph*0.74, 15, goldA);
+      N_(sx*pw, Y0+ph*0.62, -pd/2-6, 15, ph*0.74, 15, goldA);
+    }
+    S_(0, Y0+ph+6, 0, pw+16, 12, pd+16, stone);
+    N_(0, Y0+ph+16, 0, pw+18, 9, pd+18, goldA);
+    N_(0, Y0+ph+23, 0, pw+20, 4, pd+20, beamC);
+    const tby = Y0+ph+26;
+    const sp20 = Math.max(200, H - tby - 213);        // 네 단 + 띠가 H까지 차도록
+    const tiers = [[212, 188, sp20*0.28/0.86], [180, 160, sp20*0.23/0.86], [148, 132, sp20*0.20/0.86], [112, 100, sp20*0.15/0.86]];
+    let yy = tby;
+    for(let i=0;i<tiers.length;i++){
+      const [w, d, h] = tiers[i];
+      W_(0, yy+h/2, 0, w, h, d, wallCol);
+      G_(0, yy+h*0.55, 0, w+5, h*0.88, d+5, i%2 ? glassHiL : glassHi);
+      if(i < 2) for(const [ox, oz] of [[1,1],[1,-1],[-1,1],[-1,-1]]){
+        N_(ox*w*0.5, yy+h/2, oz*d*0.5, 9, h*0.98, 9, goldA);
+      }
+      S_(0, yy+h+3, 0, w+18, 9, d+18, stone);
+      N_(0, yy+h+10, 0, w+20, 7, d+20, goldA);
+      yy += h+18;
+    }
+    R_(0, tby+sp20*0.52, 0, 238, 6, 238, goldA);         // 중간 발광 링
+    const sbY = tby + sp20*0.74;                     // 스카이 로비 — 허리께 튀어나온 층
+    S_(0, sbY, 0, 204, 10, 182, stone);
+    G_(0, sbY+14, 0, 180, 28, 158, glassHiL);
+    N_(0, sbY-5, 0, 208, 4, 186, goldA);
+    const cy20 = yy-2;
+    S_(0, cy20, 0, 150, 12, 138, stone);
+    N_(0, cy20+10, 0, 138, 16, 126, goldA);
+    R_(0, cy20+34, 0, 262, 6, 240, goldA);               // 대형 크라운 링
+    N_(0, cy20+44, 0, 116, 12, 104, goldB);
+    N_(0, cy20+58, 0, 92, 12, 82, goldA);
+    N_(0, cy20+72, 0, 68, 12, 60, goldB);
+    for(let i=0;i<8;i++){                            // 왕관 이빨 8개
+      const a = i/8*Math.PI*2 + Math.PI/8;
+      N_(Math.cos(a)*122, cy20+60, Math.sin(a)*110, 18, 96, 18, goldA, a);
+    }
+    K_(0, cy20+142, 0, 38, 100, 34, goldA);
+    K_(0, cy20+198, 0, 16, 30, 16, goldB);
+    B_(-36, cy20+230, 0, 20, 300, 20, beamC);
+    B_(0, cy20+270, 0, 24, 360, 24, beamC);
+    B_(36, cy20+230, 0, 20, 300, 20, beamC);
   }
 }
 
 function partsFor(t){
   const c = tileCenter(t.c, t.r);
   const b = LL(c.lng, c.lat, 0);
-  const P = { solid:[], wall:[], glass:[], gold:[], roof:[], leaf:[], pole:[] };
+  const P = { solid:[], wall:[], glass:[], gold:[], goldc:[], roof:[], leaf:[], pole:[], neon:[], halo:[], beam:[] };
   const r1 = hash(t.c,t.r,51), r2 = hash(t.c,t.r,52), r3 = hash(t.c,t.r,53), r4 = hash(t.c,t.r,55);
   const ry = (hash(t.c,t.r,54) - 0.5) * 0.10;
-  const put = (arr, x,y,z,w,h,d,color) => arr.push({ x:b.x+x, y, z:b.z+z, w,h,d, ry, color });
+  const put = (arr, x,y,z,w,h,d,color, ryo) => arr.push({ x:b.x+x, y, z:b.z+z, w,h,d, ry: ry + (ryo||0), color });
 
   const cls = ownCls(t);
   const own = cls ? OWNERS[cls] : null;
@@ -3225,7 +3391,7 @@ window.__threeInfo = () => {
   return { calls:r.info.render.calls, tris:r.info.render.triangles,
            geom:r.info.memory.geometries, tex:r.info.memory.textures, progs:r.info.programs.length };
 };
-window.__3d = { scene, INST, instShadow, S, THREE, tiles: S.tileArr };
+window.__3d = { scene, INST, instShadow, S, THREE, tiles: S.tileArr, partsFor, BLD_H };
 /* 배포 전 점검용 — 20단계 모든 모양의 부품 수가 InstancedMesh 한도 안에 드는지 */
 window.__3dAudit = () => {
   const max = {}; for(const k of KINDS) max[k] = 0;

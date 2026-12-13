@@ -2110,11 +2110,25 @@ function slotReset(){
     mesh.instanceMatrix.needsUpdate = true;
   }
 }
+/* 내 땅·경쟁 땅이 슬롯을 다 쟁을 때는 빈 땅 장식 건물 하나를 내려놓고 그 자리를 준다
+   (플레이어 건물이 사라지는 것보다 빈 땅 장식이 줄어드는 게 낫다) */
+function slotTakeOwned(t){
+  let s = slotTake(t);
+  if(s >= 0) return s;
+  for(const u of S.tileArr){
+    if(u === t || u.owner || u.bslot < 0) continue;
+    slotDrop(u);
+    u.parts = null;
+    s = slotTake(t);
+    if(s >= 0) return s;
+  }
+  return -1;
+}
 
 function writeTile(t){
   if(!t.parts) t.parts = partsFor(t);
   if(!hasParts(t.parts)){ slotDrop(t); return; }
-  const s = slotTake(t);
+  const s = t.owner ? slotTakeOwned(t) : slotTake(t);
   if(s < 0) return;                                  // 슬롯이 모자라면 건물 없이(안전장치)
   const g = t.grow >= 1 ? 1 : Math.max(0.02, easeOutBack(clamp(t.grow, 0, 1)));
   for(const k of KINDS) writeInst(INST[k], t.parts[k], s * K[k], g);

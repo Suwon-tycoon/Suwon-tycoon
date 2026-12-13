@@ -3902,14 +3902,14 @@ const PEDS = (function(){
       const rr = r + dr, cc = c + dc;
       if(rr < 0 || rr >= ROWS || cc < 0 || cc >= COLS) continue;
       const k = keyOf(rr, cc);
-      let v = 0.26;
-      if(hotSet.has(k)) v += 2.3;
-      if(lmOf.has(k)) v += 1.9;
+      let v = 0.12;
+      if(hotSet.has(k)) v += 3.2;             // 핫스팟 — 가장 붐빈다
+      if(lmOf.has(k)) v += 2.6;               // 랜드마크 옆
       const t = S.tiles.get(k);
       if(t){
-        if(t.lvl > 0) v += Math.min(8, t.lvl) * 0.24;
-        if(t.owner) v += 0.3;
-      } else v += 0.85;                       // 전용 부지 칸 — 사람이 붐빈다
+        if(t.lvl > 0) v += Math.min(8, t.lvl) * 0.3;   // 높은 건물 = 상권
+        if(t.owner) v += 0.25;
+      } else v += 1.0;                        // 전용 부지 칸 — 사람이 붐빈다
       if(v > best) best = v;
     }
     return best;
@@ -4066,22 +4066,44 @@ const PEDS = (function(){
         tot += wt; lenSum += L; pxSum += pl;
       }
       if(!segs.length || lenSum < 40) continue;
-      inView.push({ ci:i, segs, tot }); wts.push(ch.w); sum += ch.w; visLen += pxSum;
+      inView.push({ ci:i, segs, tot, px:pxSum }); wts.push(ch.w); sum += ch.w; visLen += pxSum;
     }
     if(!inView.length || !(sum > 0)) return;
     focused = true;
     const _q = { x:0, z:0, ang:0 };
     let inside = 0;
-    const outside = [];
+    const outside = [], insidePeds = [];
     for(const p of peds){
       place(p, _q);
       const pt = proj(_q.x, _q.z);
-      if(pt.x >= -40 && pt.x <= sb.w + 40 && pt.y >= yTop - 30 && pt.y <= sb.bottom + 40) inside++; else outside.push(p);
+      if(pt.x >= -40 && pt.x <= sb.w + 40 && pt.y >= yTop - 30 && pt.y <= sb.bottom + 40){ inside++; insidePeds.push(p); }
+      else outside.push(p);
     }
-    /* 화면에 보이는 도로 길이(px)에 맞춰 인원 — 화면 30px당 한 명꼴이면 사람이 사람처럼 보인다 */
-    const want = clamp(Math.round(visLen / 30), 10, peds.length);
+    /* 화면에 보이는 도로 길이(px)와 상권의 붐빔 정도로 인원을 잡는다 —
+       핫스팟·랜드마크 도로는 붐비고, 빈 땅 구역을 보면 드문드문하다. */
+    let wsum = 0;
+    for(let k=0;k<inView.length;k++) wsum += wts[k] * inView[k].px;
+    const hot = clamp((wsum / Math.max(1, visLen)) / 1.5, 0.32, 2.2);
+    const want = clamp(Math.round(visLen / 30 * hot / 2), 5, peds.length);
     let need = want - inside;
-    stat = { inside, want, visPx: Math.round(visLen), chains: inView.length, outside: outside.length, need };
+    if(need < -6 && insidePeds.length){          // 너무 붐비면 화면 밖 도로로 몇 명 내보낸다
+      let acc2 = 0;
+      const oc = [];
+      for(let i=0;i<chains.length;i++){ if(inView.some(v => v.ci === i)) continue; acc2 += chains[i].w; oc.push({ i, cum: acc2 }); }
+      if(acc2 > 0){
+        let out = 0;
+        for(const p of insidePeds){
+          if(out >= -need - 4) break;
+          const r = hash(p.ph * 211 + p.t, p.ci, 89) * acc2;
+          let k = 0;
+          while(k < oc.length - 1 && oc[k].cum < r) k++;
+          const ch = chains[oc[k].i];
+          p.ci = oc[k].i; p.seg = 0; p.t = hash(p.ph * 223, oc[k].i, 91) * ch.len;
+          out++; need++;
+        }
+      }
+    }
+    stat = { inside, want, hot: +hot.toFixed(2), visPx: Math.round(visLen), chains: inView.length, outside: outside.length, need };
     if(need <= 0 || !outside.length) return;
     const cum = [];
     let acc = 0;

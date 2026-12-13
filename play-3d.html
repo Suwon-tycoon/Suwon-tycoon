@@ -106,10 +106,16 @@
     position:fixed;left:0;right:0;bottom:0;background:linear-gradient(180deg,#ffffff,#fdfbf5);
     border-radius:22px 22px 0 0;padding:7px 13px calc(8px + env(safe-area-inset-bottom));
     box-shadow:0 -18px 40px rgba(6,20,40,.3);border-top:1px solid rgba(255,255,255,.9);
-    transition:transform .22s ease;
+    --drag:0px;transform:translateY(var(--drag));
+    transition:transform .24s cubic-bezier(.22,.85,.3,1);will-change:transform;
+    touch-action:none;
   }
+  .sheet.dragging{transition:none}
   .sheet.hidden{transform:translateY(110%)}
-  .grab{width:38px;height:4px;border-radius:3px;background:#d7dce4;margin:0 auto 9px}
+  /* 손잡이 — 잡고 아래로 끌면 시트가 손가락을 따라 내려간다 */
+  .grip{display:flex;align-items:center;justify-content:center;height:26px;margin:-7px -14px 0;touch-action:none;cursor:grab}
+  .grip:active{cursor:grabbing}
+  .grab{width:38px;height:4px;border-radius:3px;background:#d7dce4;margin:0;pointer-events:none}
   .shead{display:flex;align-items:flex-start;gap:8px}
   .stitle{font-size:16px;font-weight:900;letter-spacing:-.03em;line-height:1.15;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .step{font-style:normal;font-size:9.5px;font-weight:900;color:#7a4a00;background:#ffe9b8;border-radius:6px;padding:2px 6px;letter-spacing:0}
@@ -196,14 +202,15 @@
   .modal.center{align-items:center;justify-content:center;padding:0 16px}
   .modal.center .msheet{border-radius:20px;padding-bottom:16px;max-width:420px}
   .modal.on{opacity:1;pointer-events:auto}
-  .msheet{width:100%;background:linear-gradient(180deg,#ffffff,#fdfbf5);border-radius:22px 22px 0 0;padding:7px 14px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -18px 40px rgba(6,20,40,.35);transform:translateY(16px);transition:transform .2s ease}
-  .modal.on .msheet{transform:none}
-  .grab{width:38px;height:4px;border-radius:3px;background:#d7dce4;margin:0 auto 9px}
+  .msheet{width:100%;background:linear-gradient(180deg,#ffffff,#fdfbf5);border-radius:22px 22px 0 0;padding:7px 14px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -18px 40px rgba(6,20,40,.35);--drag:0px;transform:translateY(calc(16px + var(--drag)));transition:transform .2s ease}
+  .modal.on .msheet{transform:translateY(var(--drag))}
+  .msheet.dragging{transition:none}
+  .msheet .grip,.msheet .mhead{touch-action:none}
   .mhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px}
   .mhead b{font-size:16px;font-weight:900;letter-spacing:-.03em}
   .mhead .x{border:0;background:#eef1f6;color:#42536b;font-family:inherit;font-size:11.5px;font-weight:900;border-radius:9px;padding:6px 10px}
   .msub{font-size:10.5px;color:var(--muted);font-weight:700;margin-top:3px}
-  .rlist{margin-top:9px;display:flex;flex-direction:column;gap:5px;max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch}
+  .rlist{margin-top:9px;display:flex;flex-direction:column;gap:5px;max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
   .rrow{display:flex;align-items:center;gap:7px;background:#f5f7fb;border-radius:11px;padding:7px 9px;font-size:12px;font-weight:800}
   .rrow.me{background:linear-gradient(150deg,#e8f1ff,#dbe9ff);box-shadow:inset 0 0 0 1.5px #9dc2ff}
   .rrow .rk{width:20px;text-align:center;font-size:12px;font-weight:900;color:#7b8798;flex:0 0 auto}
@@ -274,7 +281,7 @@
 
 <div class="modal" id="rankModal" aria-hidden="true">
   <div class="msheet">
-    <div class="grab"></div>
+    <div class="grip"><div class="grab"></div></div>
     <div class="mhead"><b>🏆 실시간 순위</b><button class="x" data-close="rankModal">닫기</button></div>
     <div class="msub" id="rankSub">초당 수익 순 · 3일 미접속 땅은 자동으로 빈 땅이 돼요</div>
     <div class="rlist" id="rankList"></div>
@@ -284,7 +291,7 @@
 
 <div class="modal center" id="nameModal" aria-hidden="true">
   <div class="msheet">
-    <div class="grab"></div>
+    <div class="grip"><div class="grab"></div></div>
     <div class="mhead"><b>참가자 이름</b><button class="x" data-close="nameModal">닫기</button></div>
     <div class="msub">순위표에 이 이름으로 보여요 · 1~12자</div>
     <div class="namebox"><input id="nameInput" maxlength="12" placeholder="수원시민" autocomplete="off" /><button id="nameSave">저장</button></div>
@@ -2644,7 +2651,7 @@ function renderSheet(){
 
   if(!t){
     sheet.innerHTML = `
-      <div class="grab"></div>
+      <div class="grip"><div class="grab"></div></div>
       <div class="shead">
         <div>
           <div class="stitle">내 땅 ${S.myCount}칸 · ${Math.round(S.income).toLocaleString()}원/초</div>
@@ -2666,7 +2673,7 @@ function renderSheet(){
   const isShield = cls === 'shield';
   const isStarter = t.k === S.starterKey && !t.owner;
   const ownerName = t.ownerName ? esc(t.ownerName) : (t.owner ? '다른 참가자' : '');
-  let html = '<div class="grab"></div>';
+  let html = '<div class="grip"><div class="grab"></div></div>';
 
   /* 헤더 */
   let title = '', sub = '';
@@ -3002,6 +3009,98 @@ $('#sheet').addEventListener('click', (e) => {
     if(nt) selectTile(nt.k, { pop: nt.k === S.starterKey ? '첫 땅' : null });
   }
 });
+
+/* ---------- 하단 시트 — 손잡이·상단을 아래로 끌어 닫기 ----------
+   끌면 손가락을 따라 내려가고, 일정 거리(72px 또는 시트 높이 30%)나 빠른 플릭이면
+   닫히며, 모자라면 제자리로 돌아간다. 손잡이를 톡 치기만 해도 닫힌다. */
+const SWIPE_CLOSE_PX = 72;
+
+function closeSheet(){
+  const sh = $('#sheet');
+  if(!sh || sh.classList.contains('hidden')) return;
+  sh.classList.remove('dragging');
+  sh.style.removeProperty('--drag');        // 끌던 자리에서 그대로 110%까지 이어서 내려간다
+  sh.classList.add('hidden');
+  S.selected = null;
+  if(map.getSource('selected')) pushFloors();  // 선택 하이라이트 정리
+}
+
+function closeRankBySwipe(){
+  const m = document.getElementById('rankModal');
+  if(!m || !m.classList.contains('on')) return;
+  const ms = m.querySelector('.msheet');
+  ms.classList.remove('dragging');
+  ms.style.setProperty('--drag', '110%');
+  setTimeout(() => {
+    m.style.transition = 'none';            // 시트는 이미 화면 밖 — 오버레이 페이드 없이 정리
+    m.classList.remove('on');
+    m.setAttribute('aria-hidden', 'true');
+    ms.style.removeProperty('--drag');
+    void m.offsetWidth;                     // 바꾼 모양을 바로 반영한 뒤 페이드 전환을 되돌린다
+    m.style.transition = '';
+  }, 200);
+}
+
+function swipeCloseDecision(dy, dt, h){
+  const limit = Math.max(44, Math.min(SWIPE_CLOSE_PX, (h || 360) * 0.3));
+  const flick = dy > 24 && dt < 350 && dy / Math.max(dt, 1) > 0.3;   // 짧고 빠른 플릭
+  return dy >= limit || flick;
+}
+
+function swipeToClose(el, opts){
+  if(!el) return;
+  opts = opts || {};
+  const zones = opts.zones || null;
+  const close = opts.close;
+  const hitBtn = (t) => !!(t && t.closest && t.closest('button,a,input,textarea,select,label'));
+  let st = null;
+
+  el.addEventListener('pointerdown', (e) => {
+    if(st || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if(zones){ if(!(e.target.closest && e.target.closest(zones))) return; }
+    else if(hitBtn(e.target)) return;
+    st = { id:e.pointerId, y:e.clientY, x:e.clientX, t0:performance.now(),
+           dy:0, on:false,
+           tap: !!(e.target.closest && e.target.closest('.grip')) };
+  }, { passive:true });
+
+  /* 손가락이 시트 밖으로 나가도 계속 따라오도록 window에서 받는다 (터치는 암묵적 캡처가 이미 걸린다) */
+  window.addEventListener('pointermove', (e) => {
+    if(!st || e.pointerId !== st.id) return;
+    const dy = e.clientY - st.y, dx = e.clientX - st.x;
+    if(!st.on){
+      if(dy > 5 && dy > Math.abs(dx)){       // 아래로 끌기 시작 — 여기서부터 시트가 따라온다
+        st.on = true;
+        el.classList.add('dragging');
+      } else if(dy < -5 || Math.abs(dx) > 10){ st = null; return; }
+      else return;
+    }
+    st.dy = Math.max(0, dy);
+    el.style.setProperty('--drag', st.dy + 'px');
+    if(e.cancelable) e.preventDefault();
+  }, { passive:false });
+
+  const done = (e) => {
+    if(!st || (e && e.pointerId !== st.id)) return;
+    const s = st; st = null;
+    const dt = Math.max(1, performance.now() - s.t0);
+    if(!s.on){                                // 거의 안 움직였다 = 탭
+      if(e && e.type === 'pointerup' && s.tap) close();
+      return;
+    }
+    el.classList.remove('dragging');
+    const h = el.getBoundingClientRect().height || 360;
+    if(swipeCloseDecision(s.dy, dt, h)) close();
+    else el.style.removeProperty('--drag');   // 제자리로 탄성 복귀
+  };
+  el.addEventListener('pointerup', done);
+  el.addEventListener('pointercancel', done);
+  window.addEventListener('pointerup', done);
+  window.addEventListener('pointercancel', done);
+}
+
+swipeToClose($('#sheet'), { close: closeSheet });
+swipeToClose(document.querySelector('#rankModal .msheet'), { zones:'.grip,.mhead', close: closeRankBySwipe });
 
 /* 순위표 · 참가자 이름 */
 $('#statRow').addEventListener('click', (ev) => { ev.stopPropagation(); openRank(); });
@@ -3355,7 +3454,7 @@ async function seedWorld(){
   for(const [k, v] of Object.entries(tiles)) batch['tiles/' + k] = v;
   for(const [pid, v] of Object.entries(players)) batch['players/' + pid] = v;
   batch['meta/seededAt'] = now;
-  batch['meta/seedBuild'] = '1213b-wide';
+  batch['meta/seedBuild'] = '1213c';
   try{
     await R('').update(batch);
   }catch(e){
@@ -3860,6 +3959,7 @@ window.__pickDebug = (px, py) => {
 };
 window.__game = {
   state: S,
+  closeSheet, swipeCloseDecision,
   income: () => S.income,
   buy: () => { const t = S.tiles.get(S.selected); if(t) buyTile(t); },
   buyAt: (k) => { const t = S.tiles.get(k); if(t){ S.selected = k; buyTile(t); } },

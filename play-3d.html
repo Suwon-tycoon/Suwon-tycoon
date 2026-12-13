@@ -189,6 +189,24 @@
   #compass:active{transform:scale(.94)}
   #compass svg{width:22px;height:22px;display:block}
 
+  /* ---------- 📍 내 땅 바로 가기 (미니맵 바로 아래 · v1213i) ---------- */
+  #goMine{
+    position:absolute;left:11px;top:288px;z-index:12;
+    display:flex;align-items:center;gap:5px;
+    background:linear-gradient(160deg,rgba(255,255,255,.98),rgba(237,245,255,.97));
+    border:1.5px solid rgba(47,127,246,.45);border-radius:20px;
+    padding:7px 11px 8px 10px;font-family:inherit;font-size:12px;font-weight:900;letter-spacing:-.02em;
+    color:#1755c9;box-shadow:0 8px 20px rgba(6,20,40,.26);cursor:pointer;
+    -webkit-tap-highlight-color:transparent;transition:opacity .18s ease, transform .12s ease;
+  }
+  #goMine:active{transform:scale(.94)}
+  #goMine .pin{font-size:13px;line-height:1}
+  #goMine b{font-size:10px;font-weight:900;color:#fff;background:#2f7ff6;border-radius:7px;padding:1px 5px 1.5px;line-height:1.3;min-width:16px;text-align:center}
+  #goMine.empty{border-color:rgba(240,150,0,.62);color:#8a4b00;background:linear-gradient(160deg,#fffdf6,#fff3d8);animation:mineHint 1.9s ease-in-out infinite}
+  #goMine.empty b{background:#f09700}
+  #goMine.hide{opacity:0;pointer-events:none}
+  @keyframes mineHint{0%,100%{box-shadow:0 8px 20px rgba(6,20,40,.24),0 0 0 0 rgba(255,178,40,.55)}50%{box-shadow:0 8px 20px rgba(6,20,40,.24),0 0 0 7px rgba(255,178,40,0)}}
+
   /* ---------- 미니맵 (22×17 축소판 · 눌러서 그 자리로 이동) ---------- */
   #minimap{
     position:absolute;left:11px;top:152px;z-index:11;display:block;
@@ -287,6 +305,7 @@
 
 <canvas id="minimap" role="button" aria-label="미니맵 · 누르면 그 자리로 이동"></canvas>
 <div class="chip zone" id="zoneChip" role="status" aria-label="지금 보고 있는 권역"><i></i><b>수원</b><s>권역</s></div>
+<button id="goMine" aria-label="내 땅으로 이동 · 누를 때마다 다음 내 땅"><span class="pin">📍</span>내 땅<b id="goMineN">0</b></button>
 
 <div class="sheet hidden" id="sheet"></div>
 <div id="fx"></div>
@@ -321,7 +340,7 @@ const PRM = new URLSearchParams(location.search);
 const num = (k, d) => (PRM.has(k) ? parseFloat(PRM.get(k)) : d);
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const BUILD = '1213h';            // 시트에 작게 보이는 빌드 표기 — 폰이 새 빌드를 받았는지 확인용
+const BUILD = '1213i';            // 시트에 작게 보이는 빌드 표기 — 폰이 새 빌드를 받았는지 확인용
 window.__build = BUILD;
 
 /* =========================================================================
@@ -1100,6 +1119,26 @@ const MM = (function(){
     }
     g.globalAlpha = 1;
 
+    /* v1213i — 내 땅은 밝은 시안 테두리(내 구역의 바깥 변만) + 흰 점으로 한 겹 더 그린다.
+       경쟁(주황)·보호(초록) 점이 잔뜩 깔려 있어도 내 땅이 먼저 눈에 들어온다. */
+    const mineAt = (r, c) => { const n = S.tiles.get(keyOf(r, c)); return !!n && n.owner === MY.id; };
+    const myTiles = S.tileArr.filter(t => t.owner === MY.id);
+    if(myTiles.length){
+      g.beginPath();
+      for(const t of myTiles){
+        const x0 = xOf(t.c), y0 = yOf(t.r), x1 = x0 + CELL, y1 = y0 + CELL;
+        if(!mineAt(t.r-1, t.c)){ g.moveTo(x0, y0); g.lineTo(x1, y0); }
+        if(!mineAt(t.r+1, t.c)){ g.moveTo(x0, y1); g.lineTo(x1, y1); }
+        if(!mineAt(t.r, t.c-1)){ g.moveTo(x0, y0); g.lineTo(x0, y1); }
+        if(!mineAt(t.r, t.c+1)){ g.moveTo(x1, y0); g.lineTo(x1, y1); }
+      }
+      g.strokeStyle = 'rgba(126,238,255,.96)'; g.lineWidth = 1.2; g.stroke();
+      g.fillStyle = 'rgba(255,255,255,.95)';
+      for(const t of myTiles){
+        g.beginPath(); g.arc(xOf(t.c) + CELL/2, yOf(t.r) + CELL/2, 0.8, 0, Math.PI * 2); g.fill();
+      }
+    }
+
     /* 점령된 랜드마크 — 주인 색 블록, 보호 중이면 가운데 초록 점 */
     for(const s of SITES){
       const st = lmSt(s.id);
@@ -1109,7 +1148,8 @@ const MM = (function(){
       const w = (s.c1 - s.c0 + 1) * CELL - 0.6, h = (s.r1 - s.r0 + 1) * CELL - 0.6;
       g.fillStyle = st.owner === MY.id ? COL.me : COL.rival;
       g.fillRect(x, y, w, h);
-      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 0.9;
+      g.strokeStyle = st.owner === MY.id ? 'rgba(140,244,255,.98)' : 'rgba(255,255,255,.85)';
+      g.lineWidth = st.owner === MY.id ? 1.3 : 0.9;
       g.strokeRect(x + 0.3, y + 0.3, w - 0.6, h - 0.6);
       if(cls === 'shield'){
         g.beginPath(); g.arc(x + w/2, y + h/2, 2.4, 0, Math.PI * 2);
@@ -1157,6 +1197,12 @@ const MM = (function(){
     }
   }
 
+  /* 누른 자리 · 📍 내 땅으로 이동할 때 그 칸에 잠깐 링을 띄운다 */
+  function pulseAt(col, row){
+    pulse = { c: col + 0.5, r: row + 0.5, t: performance.now() };
+    draw();
+  }
+
   /* 누른 자리로 카메라를 옮긴다 */
   function jumpAt(clientX, clientY){
     const r = cv.getBoundingClientRect();
@@ -1187,10 +1233,12 @@ const MM = (function(){
     if(covered !== cv.classList.contains('hide')) cv.classList.toggle('hide', covered);
     const zc = document.getElementById('zoneChip');
     if(zc) zc.classList.toggle('hide', covered);
+    const gm = document.getElementById('goMine');
+    if(gm) gm.classList.toggle('hide', covered);
   }
 
-  window.__minimap = { el:cv, draw, jumpAt, keepClear, size:{ W, H, PAD, CELL }, viewPoly };
-  return { draw, keepClear };
+  window.__minimap = { el:cv, draw, jumpAt, keepClear, pulseAt, size:{ W, H, PAD, CELL }, viewPoly };
+  return { draw, keepClear, pulseAt };
 })();
 let mmDirty = true, mmAt = 0;
 map.on('move', () => { mmDirty = true; });
@@ -1660,7 +1708,7 @@ scene.add(fill);
    7. 칸 건물 — InstancedMesh (사고/건설 때 그 칸만 다시 쓴다)
    ========================================================================= */
 const OWNERS = {
-  me:     { roofs:[0x2f7ff6,0x1f63d6,0x4f9bff,0x2a6fe0,0x6aa8ff], yard:0xb9d4ff, rim:0x2f7ff6, wall:0xdfeaff },
+  me:     { roofs:[0x2f7ff6,0x1f63d6,0x4f9bff,0x2a6fe0,0x6aa8ff], yard:0xb9d4ff, rim:0x2563eb, wall:0xdfeaff },
   rival:  { roofs:[0xf4741f,0xff8a3d,0xdb5f12,0xffa04f,0xe8691b], yard:0xffd6b3, rim:0xf4741f, wall:0xffe6cf },
   shield: { roofs:[0x12b981,0x2ecb84,0x0a9c66,0x45d894,0x18a86b], yard:0xb6f0d5, rim:0x0e9d6c, wall:0xd9f6e4 },
 };
@@ -2231,9 +2279,11 @@ function partsFor(t){
     return P;
   }
 
-  /* 내 땅 · 경쟁 · 보호: 마당 단 — 칸 비율(337×353m)에 맞춰 사방 여백을 같게 */
+  /* 내 땅 · 경쟁 · 보호: 마당 단 — 칸 비율(337×353m)에 맞춰 사방 여백을 같게.
+     v1213i — 내 땅은 테두리를 더 두껍고 진하게(#2563eb) 깔아 줌아웃해도 내 구역이 먼저 보인다. */
+  const RIM_INSET = cls === 'me' ? 27 : 18;
   put(P.solid, 0, 0.85, 0, YARD_W, 1.7, YARD_H, own.rim);
-  put(P.solid, 0, 2.1, 0, YARD_W - 18, 2.2, YARD_H - 18, own.yard);
+  put(P.solid, 0, 2.1, 0, YARD_W - RIM_INSET, 2.2, YARD_H - RIM_INSET, own.yard);
 
   /* 땅만 산 상태 — 깃발과 자재 더미 */
   if(t.lvl === 0){
@@ -2373,7 +2423,7 @@ function rebuildShadows(){
 let dirtyFloors = true;
 const CLS_COLOR = {
   empty: { fill:'#f4efe0', op:0.30 },
-  me:    { fill:'#2f7ff6', op:0.80 },
+  me:    { fill:'#2f7ff6', op:0.86 },
   rival: { fill:'#ff7f2a', op:0.76 },
   shield:{ fill:'#12b981', op:0.76 },
 };
@@ -2538,10 +2588,36 @@ function ownFillFeatures(){
   return { type:'FeatureCollection', features: feats };
 }
 
+/* 내 땅 테두리 — 내 칸 묶음의 바깥 변 + 내가 점령한 랜드마크 부지.
+   칸이 붙어 있으면 안쪽 줄은 그리지 않아 하나의 구역으로 보인다. */
+function mineEdgeFeatures(){
+  const mineAt = (r, c) => { const n = S.tiles.get(keyOf(r, c)); return !!n && n.owner === MY.id; };
+  const coords = [];
+  for(const t of S.tileArr){
+    if(t.owner !== MY.id) continue;
+    const x0 = LON0 + t.c*DLON, y0 = LAT0 - t.r*DLAT;
+    const x1 = x0 + DLON, y1 = y0 - DLAT;
+    if(!mineAt(t.r-1, t.c)) coords.push([[x0, y0],[x1, y0]]);
+    if(!mineAt(t.r+1, t.c)) coords.push([[x0, y1],[x1, y1]]);
+    if(!mineAt(t.r, t.c-1)) coords.push([[x0, y0],[x0, y1]]);
+    if(!mineAt(t.r, t.c+1)) coords.push([[x1, y0],[x1, y1]]);
+  }
+  for(const l of LM){
+    if(lmSt(l.id).owner !== MY.id) continue;
+    const ring = lmPolyOf(l);
+    if(ring.length > 1) coords.push(ring);
+  }
+  return { type:'FeatureCollection', features: coords.length
+    ? [{ type:'Feature', properties:{}, geometry:{ type:'MultiLineString', coordinates: coords } }] : [] };
+}
+
 function pushFloors(){
   if(!map.getSource('tiles-fill')) return;
   map.getSource('tiles-fill').setData(ownFillFeatures());
   dirtyFloors = false;
+  /* 내 땅 테두리 레이어도 같이 갱신 — 매입·인수로 구역이 바뀔 때 바로 따라간다 */
+  const meSrc = map.getSource('mine-edge');
+  if(meSrc) meSrc.setData(mineEdgeFeatures());
   // 선택 칸 라인 (랜드마크는 부지 전체를 두른다)
   const t = S.selected ? S.tiles.get(S.selected) : null;
   const lmsel = S.selectedLm ? LM_BY_ID.get(S.selectedLm) : null;
@@ -2918,6 +2994,15 @@ function renderHUD(){
   const meRow = rows.find(r => r.me);
   $('#landAmt').textContent = `내 땅 ${S.myCount}칸` + (S.lmCount ? ` · 👑${S.lmCount}` : '') + (meRow ? ` · 순위 ${meRow.rank}위` : '');
   $('#nameTxt').textContent = MY.name;
+  const goBtn = $('#goMine');
+  if(goBtn){
+    const total = S.myCount + S.lmCount;
+    $('#goMineN').textContent = total;
+    goBtn.classList.toggle('empty', total === 0);
+    goBtn.setAttribute('aria-label', total
+      ? `내 땅 바로 가기 · 내 땅 ${S.myCount}칸` + (S.lmCount ? ` · 랜드마크 ${S.lmCount}곳` : '') + ' · 누를 때마다 다음 구역'
+      : '내 땅이 없어요 · 누르면 첫 추천 빈 땅으로 이동');
+  }
   $('#hotChip').hidden = S.stage < 4;
   $('#legend').classList.toggle('on', S.myCount >= 2);
   if(hotLabels.length) showHotLabels(S.stage >= 4);
@@ -3178,16 +3263,18 @@ function selectTile(k, opts){
 
 function nearestEmptyTile(from){
   const start = from ? S.tiles.get(from) : null;
+  const skipK = from || null;                 // v1213i — 지금 보고 있는 칸은 '다른 빈 땅'에서 뺀다
   const seen = new Set();
   let best = null, bd = Infinity;
   const camC = map.unproject([map.getCanvas().clientWidth/2, map.getCanvas().clientHeight*0.35]);
   // 내 땅 주변이면 BFS, 아니면 화면 중앙에 가까운 빈 땅
   if(start){
-    const qq = [start];
     const vis = new Set([start.k]);
+    const qq = neighborsOf(start).filter(nb => !vis.has(nb.k));
+    for(const nb of qq) vis.add(nb.k);
     while(qq.length && vis.size < 400){
       const cur = qq.shift();
-      if(!cur.owner && !seen.has(cur.k)){ best = cur; break; }
+      if(!cur.owner && cur.k !== skipK && !seen.has(cur.k)){ best = cur; break; }
       for(const nb of neighborsOf(cur)){
         if(vis.has(nb.k)) continue;
         vis.add(nb.k); qq.push(nb);
@@ -3196,7 +3283,7 @@ function nearestEmptyTile(from){
     if(best) return best;
   }
   for(const t of S.tileArr){
-    if(t.owner) continue;
+    if(t.owner || t.k === skipK) continue;
     const c = tileCenter(t.c, t.r);
     const dd = Math.hypot(c.lng - camC.lng, c.lat - camC.lat);
     if(dd < bd){ bd = dd; best = t; }
@@ -4934,6 +5021,25 @@ map.on('load', () => {
     paint:{ 'line-color':['get','color'], 'line-width':2.8, 'line-opacity':0.95 } });
 
   map.addLayer(hybridLayer, 'district-label');   // 3D 건물은 라벨 아래에 깔리게 (라벨이 묻히지 않게)
+
+  /* ⑨ v1213i — 내 땅 테두리: 내 칸 묶음의 바깥 변만 밝은 하늘색으로 두른다.
+     줌아웃한 넓은 화면에서도 내 구역이 경쟁 땅 사이에서 바로 눈에 띄게. */
+  map.addSource('mine-edge', { type:'geojson', data: mineEdgeFeatures() });
+  map.addLayer({ id:'mine-edge-glow', type:'line', source:'mine-edge',
+    layout:{ 'line-cap':'round', 'line-join':'round' },
+    paint:{ 'line-color':'#3fb9ff', 'line-opacity':0.55,
+      'line-width':['interpolate',['linear'],['zoom'], 11, 7, 13, 6, 15, 4.4, 18, 6] } });
+  map.addLayer({ id:'mine-edge', type:'line', source:'mine-edge',
+    layout:{ 'line-cap':'round', 'line-join':'round' },
+    paint:{ 'line-color':'#d8f6ff', 'line-opacity':0.95,
+      'line-width':['interpolate',['linear'],['zoom'], 11, 2.2, 13, 2.0, 15, 1.7, 18, 2.6] } });
+
+  /* 내 땅으로 이동할 때 그 자리에 잠깐 두르는 링 (1.4초 깜박임) */
+  map.addSource('mine-focus', { type:'geojson', data:{ type:'FeatureCollection', features: [] } });
+  map.addLayer({ id:'mine-focus-glow', type:'fill', source:'mine-focus',
+    paint:{ 'fill-color':'#4fd8ff', 'fill-opacity':0.20 } });
+  map.addLayer({ id:'mine-focus', type:'line', source:'mine-focus',
+    paint:{ 'line-color':'#eaffff', 'line-opacity':1, 'line-width':3.6 } });
   addLabels();
   syncLandmarkLabels();
   syncLandmarkVisual();                 // 이미 점령된 랜드마크가 있으면 부지 색·빛기둥을 바로 켠다
@@ -4991,6 +5097,116 @@ function centerOnMine(){
   }, { lng:0, lat:0 });
   map.jumpTo({ center: [cc.lng, cc.lat] });
 }
+
+/* ---- v1213i · 📍 내 땅 바로 가기 ----
+   내 땅은 구역(맞붙은 칸 묶음) 단위로 묶는다. 버튼을 누를 때마다 다음 구역으로
+   카메라가 부드럽게 날아가고, 몇 번째/몇 곳인지 토스트로 알려 준다.
+   내 땅이 없으면 반짝이는 첫 추천 땅으로 가서 바로 살 수 있게 한다. */
+const MINE_ZOOM = 15.0;
+let mineStopAt = -1, mineSig = '', focusBlink = 0;
+
+function districtNameOfCell(r, c){
+  const d = CELL_DIST[r*COLS + c];
+  return (d >= 0 && DISTRICTS[d]) ? DISTRICTS[d].name : '내 땅';
+}
+
+/* 내 땅 구역 + 내 랜드마크를 위→아래, 왼→오른 순으로 */
+function mineStops(){
+  const out = [], vis = new Set();
+  for(const t of S.tileArr){
+    if(t.owner !== MY.id || vis.has(t.k)) continue;
+    const q = [t]; vis.add(t.k);
+    let sr = 0, sc = 0, n = 0;
+    while(q.length){
+      const cur = q.shift();
+      sr += cur.r + 0.5; sc += cur.c + 0.5; n++;
+      for(const nb of neighborsOf(cur)){
+        if(nb.owner !== MY.id || vis.has(nb.k)) continue;
+        vis.add(nb.k); q.push(nb);
+      }
+    }
+    const cr = sr / n, cc = sc / n;
+    const ctr = tileCenter(Math.min(COLS-1, Math.floor(cc)), Math.min(ROWS-1, Math.floor(cr)));
+    out.push({ kind:'tile', id:'t' + t.k, r:cr, c:cc, lng:ctr.lng, lat:ctr.lat, n,
+               name: districtNameOfCell(Math.min(ROWS-1, Math.floor(cr)), Math.min(COLS-1, Math.floor(cc))) });
+  }
+  for(const l of LM){
+    if(lmSt(l.id).owner !== MY.id) continue;
+    const ks = [...l.keys].map(k => k.split(',').map(Number));
+    const cr = ks.reduce((a, k) => a + k[0] + 0.5, 0) / ks.length;
+    const cc = ks.reduce((a, k) => a + k[1] + 0.5, 0) / ks.length;
+    const ctr = lmCenterOf(l);
+    out.push({ kind:'lm', id:'l' + l.id, r:cr, c:cc, lng:ctr.lng, lat:ctr.lat, n:1, name:l.name, lm:l });
+  }
+  out.sort((a, b) => (a.r - b.r) || (a.c - b.c));
+  return out;
+}
+const mineLabelOf = (st) => (st.kind === 'lm') ? `👑 ${st.name}` : (st.n > 1 ? `${st.name} ${st.n}칸` : st.name);
+
+function clearMineFocus(){
+  clearInterval(focusBlink); focusBlink = 0;
+  const src = map.getSource('mine-focus');
+  if(src) src.setData({ type:'FeatureCollection', features: [] });
+  if(map.getLayer('mine-focus')) map.setPaintProperty('mine-focus', 'line-opacity', 1);
+}
+function showMineFocus(st){
+  const src = map.getSource('mine-focus');
+  if(!src) return;
+  let ring = [];
+  if(st.kind === 'lm') ring = lmPolyOf(st.lm);
+  else ring = tilePolygon(clamp(Math.floor(st.c), 0, COLS-1), clamp(Math.floor(st.r), 0, ROWS-1), 0.015);
+  if(!ring.length) return;
+  clearMineFocus();
+  src.setData({ type:'FeatureCollection', features:[{ type:'Feature', properties:{},
+    geometry:{ type:'Polygon', coordinates:[ring] } }] });
+  let k = 0;
+  focusBlink = setInterval(() => {
+    k++;
+    if(k > 7){ clearMineFocus(); return; }
+    if(map.getLayer('mine-focus')) map.setPaintProperty('mine-focus', 'line-opacity', k % 2 ? 0.32 : 1);
+  }, 200);
+}
+
+function focusMineStop(st, i, total){
+  map.easeTo({ center:[st.lng, st.lat], zoom: MINE_ZOOM, duration: 760, essential:true });
+  MM.pulseAt(clamp(Math.floor(st.c), 0, COLS-1), clamp(Math.floor(st.r), 0, ROWS-1));
+  showMineFocus(st);
+  toast(`📍 내 땅 ${i + 1}/${total} · ${mineLabelOf(st)}`);
+}
+
+/* 내 땅 0칸 — 반짝이는 첫 추천 빈 땅으로 (온보딩 비컨과 같은 자리) */
+function goFirstEmpty(){
+  let t = S.starterKey ? S.tiles.get(S.starterKey) : null;
+  if(!t || t.owner) t = pickStarterTile();
+  if(!t){ toast('지금은 살 수 있는 빈 땅이 없어요 · 잠시 뒤 다시 눌러 주세요'); return; }
+  if(t.k !== S.starterKey){
+    S.starterKey = t.k;
+    removeStarterBeacon(); removeStarterLabel();
+    makeStarterBeacon(t); makeStarterLabel(t);
+  }
+  const c = tileCenter(t.c, t.r);
+  map.easeTo({ center:[c.lng, c.lat], zoom: MINE_ZOOM, duration: 760, essential:true });
+  MM.pulseAt(t.c, t.r);
+  S.selected = t.k;
+  renderSheet();
+  if(map.getSource('selected')) pushFloors();
+  toast('📍 여기가 첫 땅이에요 · 반짝이는 땅을 눌러 사요');
+}
+
+function goMine(){
+  if(!mapReady) return;
+  const stops = mineStops();
+  if(!stops.length){ goFirstEmpty(); return; }
+  const sig = stops.map(s => s.id).join('|');
+  if(sig !== mineSig){ mineSig = sig; mineStopAt = -1; }   // 땅이 바뀌면 처음부터
+  mineStopAt = (mineStopAt + 1) % stops.length;
+  focusMineStop(stops[mineStopAt], mineStopAt, stops.length);
+}
+
+$('#goMine').addEventListener('click', (ev) => {
+  ev.preventDefault(); ev.stopPropagation();
+  goMine();
+});
 
 /* =========================================================================
    16. 렌더 루프
@@ -5174,6 +5390,7 @@ window.__world = {
   lmBeacons: () => LM_BEACONS.size,
   siteFloors: () => lmFloorFeatures().features.map(f => ({ color:f.properties.color, edge:f.properties.edge, ew:f.properties.ew })),
   lmPatch: (id, patch) => { Object.assign(lmSt(id), patch || {}); lmSt(id)._cls = lmCls(id); syncLandmarkVisual(); recalc(); renderHUD(); if(S.selectedLm) renderSheet(); },
+  mineStops, goMine, mineEdges: () => mineEdgeFeatures(),
 };
 </script>
 </body>

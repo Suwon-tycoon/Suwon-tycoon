@@ -87,6 +87,12 @@
   .lm .bubble.gold{background:linear-gradient(160deg,#ffcc4d,#e08e00);color:#3a2600;border-color:rgba(255,255,255,.45)}
   .lm .bubble.mint{background:linear-gradient(160deg,#22c58b,#0e8f63)}
   .lm .bubble i{width:6px;height:6px;border-radius:50%;display:block}
+  /* 점령된 랜드마크 라벨 — 주인 색 + 👑 닉네임 */
+  .lm .bubble.own-me{background:linear-gradient(160deg,#3d8bff,#1755c9);border-color:rgba(255,255,255,.4);box-shadow:0 6px 16px rgba(23,85,201,.5)}
+  .lm .bubble.own-rival,.lm .bubble.own-shield{background:linear-gradient(160deg,#ff9a4d,#e2631a);color:#3a1a00;border-color:rgba(255,255,255,.45);box-shadow:0 6px 16px rgba(226,99,26,.45)}
+  .lm .bubble.own-shield{background:linear-gradient(160deg,#2fd39a,#0e8f63);color:#06301f}
+  .lnowner{font-weight:900;letter-spacing:-.01em;max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lnsh{font-size:9px;line-height:1}
   .shield{width:9px;height:10px;display:block}
 
   .starter-label{
@@ -130,6 +136,7 @@
   .tier.A{background:linear-gradient(150deg,#b06bff,#7c2fe0)}
   .tier.B{background:linear-gradient(150deg,#4bb3ff,#1373c9)}
   .tier.C{background:linear-gradient(150deg,#a9b4c4,#6f7d90)}
+  .tier.lm{font-size:12px;letter-spacing:-.02em;box-shadow:0 6px 14px rgba(240,165,0,.28)}
   /* 20단계 막대 — 지금 어디까지 올렸는지 한 줄로 */
   .lvlbar{display:flex;gap:2px;margin-top:8px}
   .lvlbar i{flex:1 1 auto;height:5px;border-radius:2px;background:#e3e8f0;transition:background .2s}
@@ -223,6 +230,7 @@
   .rrow .rn{flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px;min-width:0}
   .rrow .rn em{font-style:normal;font-size:8.5px;font-weight:900;color:#1755c9;background:#d7e6ff;border-radius:5px;padding:1px 4px}
   .rrow .rn s{text-decoration:none;font-size:9px;color:#8894a6;font-weight:800}
+  .rrow .rn em.lmc{font-style:normal;font-size:8.5px;font-weight:900;color:#7a4a00;background:linear-gradient(150deg,#ffe08a,#ffc247);border-radius:5px;padding:1px 4px}
   .rrow .rv{font-size:11px;font-weight:900;color:#0b7a4f;white-space:nowrap;flex:0 0 auto}
   .rrow .rt{font-size:9.5px;font-weight:800;color:#5b6b80;white-space:nowrap;flex:0 0 auto;width:34px;text-align:right}
   .rfoot{margin-top:8px}
@@ -313,7 +321,7 @@ const PRM = new URLSearchParams(location.search);
 const num = (k, d) => (PRM.has(k) ? parseFloat(PRM.get(k)) : d);
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const BUILD = '1213f';            // 시트에 작게 보이는 빌드 표기 — 폰이 새 빌드를 받았는지 확인용
+const BUILD = '1213g';            // 시트에 작게 보이는 빌드 표기 — 폰이 새 빌드를 받았는지 확인용
 window.__build = BUILD;
 
 /* =========================================================================
@@ -524,14 +532,64 @@ const exclSet = new Set();       // 사고팔 수 없는 땅 (랜드마크 자�
 for(const set of [bbSet, chhSet]) for(const k of set) exclSet.add(k);
 for(const s of EXCL_SITES) for(const k of s.keys) exclSet.add(k);
 
-/* 랜드마크 — 부지는 매입 대상이 아니고, 바로 옆 칸은 수익 ×2 */
-const LANDMARKS = [
-  { name:'삼성 디지털시티', keys: samSet },
-  { name:'빅버드', keys: bbSet },
-  { name:'수원시청', keys: chhSet },
-  { name:'아파트대단지', keys: aptSet },
-  ...EXCL_SITES.map(s => ({ name: s.name, keys: s.keys })),
+/* 랜드마크 10곳 — 부지는 매입 대상이 아니고, 바로 옆 칸은 수익 ×2.
+   v1213g: 부지를 통째로 사고(점령) 뺏는(인수) 대상이 됐다. 체급별 초기 점령가·초당 수익. */
+const EXCL_BY_KEY = new Map(EXCL_SITES.map(s => [s.key, s]));
+const LM = [
+  { id:'apt',       name:'아파트대단지',      emoji:'🏢', tier:'중형',   price:  30000000, income:  80000, keys: aptSet },
+  { id:'ajou',      name:'아주대병원',        emoji:'🏥', tier:'중형',   price:  40000000, income: 100000, keys: EXCL_BY_KEY.get('ajou').keys },
+  { id:'stadium',   name:'수원종합운동장',    emoji:'🏟️', tier:'중형',   price:  45000000, income: 110000, keys: EXCL_BY_KEY.get('stadium').keys },
+  { id:'starfield', name:'스타필드 수원',     emoji:'🛍️', tier:'중형',   price:  50000000, income: 130000, keys: EXCL_BY_KEY.get('starfield').keys },
+  { id:'lake',      name:'광교호수공원',      emoji:'🌊', tier:'중형',   price:  55000000, income: 140000, keys: EXCL_BY_KEY.get('lake').keys },
+  { id:'hwaseong',  name:'화성행궁',          emoji:'🏯', tier:'중형',   price:  60000000, income: 150000, keys: EXCL_BY_KEY.get('hwaseong').keys },
+  { id:'cityhall',  name:'수원시청',          emoji:'🏛', tier:'핵심',   price:  80000000, income: 220000, keys: chhSet },
+  { id:'station',   name:'수원역',            emoji:'🚄', tier:'핵심',   price: 100000000, income: 280000, keys: EXCL_BY_KEY.get('station').keys },
+  { id:'bigbird',   name:'빅버드',            emoji:'🏟', tier:'핵심',   price: 120000000, income: 350000, keys: bbSet },
+  { id:'samsung',   name:'삼성 디지털시티',   emoji:'🏭', tier:'최고봉', price: 200000000, income: 600000, keys: samSet },
 ];
+function lmCenterOf(l){
+  let lng = 0, lat = 0, n = 0;
+  for(const k of l.keys){
+    const [r, c] = k.split(',').map(Number);
+    const cc = tileCenter(c, r);
+    lng += cc.lng; lat += cc.lat; n++;
+  }
+  return { lng: lng / n, lat: lat / n };
+}
+const LM_BY_ID = new Map(LM.map(l => [l.id, l]));
+const LM_KEY = new Map();        // 부지 칸키 → 랜드마크 (탭 판정용)
+for(const l of LM) for(const k of l.keys) LM_KEY.set(k, l);
+
+/* 점령·인수 규칙 — 점령 직후 15분 보호, 뺏어오기는 직전 가격의 1.5배(만 원 단위) */
+const LM_PROT_MS = 15 * 60 * 1000;
+const LM_TAKEOVER_MULT = 1.5;
+const LM_STEP = 10000;
+const lmNextPrice = (p) => Math.max(LM_STEP, Math.round((Number(p) || 0) * LM_TAKEOVER_MULT / LM_STEP) * LM_STEP);
+const LM_STATE = new Map();      // id → { owner, ownerName, price, protectedUntil, updatedAt, _cls }
+for(const l of LM) LM_STATE.set(l.id, { owner:null, ownerName:'', price:l.price, protectedUntil:0, updatedAt:0, _cls:null });
+function lmSt(id){
+  const st = LM_STATE.get(id);
+  if(st) return st;
+  const l = LM_BY_ID.get(id);
+  return { owner:null, ownerName:'', price: l ? l.price : 0, protectedUntil:0, updatedAt:0, _cls:null };
+}
+function lmCls(id){
+  const st = lmSt(id);
+  if(!st.owner) return null;
+  if(st.owner === MY.id) return 'me';
+  if(Number(st.protectedUntil || 0) > srvNow()) return 'shield';
+  return 'rival';
+}
+function lmOwnerName(id){ const st = lmSt(id); return st.ownerName || (st.owner ? '다른 참가자' : ''); }
+/* 내가 지금 지를 금액 — 주인 없으면 점령가, 있으면 그 주인이 낸 가격의 1.5배 */
+function lmClaimPrice(l){
+  const st = lmSt(l.id);
+  const base = Number(st.price) || l.price;
+  return st.owner ? lmNextPrice(base) : base;
+}
+function lmProtLeft(id){ return Math.max(0, Number(lmSt(id).protectedUntil || 0) - srvNow()); }
+function lmProtMins(id){ return Math.ceil(lmProtLeft(id) / 60000); }
+
 const lmOf = new Map();          // 칸키 → 랜드마크 이름 (인접 칸만)
 const LM_MULT = 2;
 
@@ -557,7 +615,11 @@ const S = {
   tileArr: [],
   starterKey: null,
   selected: null,
+  selectedLm: null,
   income: 0,
+  lmCount: 0,
+  lmIncome: 0,
+  savedLm: [],
   myCount: 0,
   stage: 0,
   loadedFromSave: false,
@@ -627,7 +689,7 @@ function buildWorld(){
   }
 
   // 랜드마크에 붙은 칸 — 수익 ×2
-  for(const L of LANDMARKS){
+  for(const L of LM){
     for(const k of L.keys){
       const [r, c] = k.split(',').map(Number);
       for(const [dr, dc] of NEIGH5){
@@ -649,7 +711,10 @@ function saveGame(){
   try{
     const mine = [];
     for(const t of S.tiles.values()) if(t.owner === MY.id) mine.push({ k:t.k, lvl:t.lvl });
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v:4, pid:MY.id, name:MY.name, cash:Math.round(S.cash), ts:Date.now(), mine }));
+    const lm = [];
+    for(const [id, st] of LM_STATE) lm.push({ id, owner: st.owner || null, ownerName: st.ownerName || '',
+      price: Math.round(Number(st.price) || 0), protectedUntil: Math.round(Number(st.protectedUntil) || 0) });
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v:5, pid:MY.id, name:MY.name, cash:Math.round(S.cash), ts:Date.now(), mine, lm }));
   }catch(e){ /* 저장 실패는 게임을 멈추지 않는다 */ }
 }
 function loadGame(){
@@ -658,6 +723,7 @@ function loadGame(){
   if(!data) return false;
   if(Number.isFinite(Number(data.cash))) S.cash = Math.max(0, Number(data.cash));
   S.savedMine = Array.isArray(data.mine) ? data.mine : [];
+  S.savedLm = Array.isArray(data.lm) ? data.lm : [];
   S.savedTs = Number(data.ts) || 0;
   S.savedPid = data.pid || '';
   if(!MY.nameSet && S.savedPid === MY.id && data.name){
@@ -712,6 +778,38 @@ function soloWorld(now){
     p.tileCount++;
     p.incomePerSec += tileIncomeWith(t, t.lvl, t.owner);
   }
+}
+
+/* 혼자 플레이 — 권역 AI 4곳이 랜드마크를 들고 있어 뺏어오기를 연습할 수 있다.
+   내가 점령했던 곳은 저장(localStorage)에서 되살린다. */
+const SOLO_LM_OWNERS = { apt:'ai_4', ajou:'ai_7', stadium:'ai_0', lake:'ai_6' };
+function soloLandmarks(now){
+  const names = NET.players || S.players || {};
+  for(const l of LM) LM_STATE.set(l.id, { owner:null, ownerName:'', price:l.price, protectedUntil:0, updatedAt:0, _cls:null });
+  for(const [id, pid] of Object.entries(SOLO_LM_OWNERS)){
+    const l = LM_BY_ID.get(id);
+    if(!l) continue;
+    const p = names[pid];
+    const st = LM_STATE.get(id);
+    st.owner = pid;
+    st.ownerName = (p && p.name) || AI_NAMES[Number(pid.slice(3)) % AI_NAMES.length];
+    st.updatedAt = now;
+  }
+  for(const rec of S.savedLm || []){
+    if(!rec || !LM_BY_ID.has(rec.id) || !rec.owner) continue;
+    const st = LM_STATE.get(rec.id);
+    if(rec.owner === MY.id){
+      st.owner = MY.id; st.ownerName = MY.name;
+      st.price = Number(rec.price) || st.price;
+      st.protectedUntil = Number(rec.protectedUntil) || 0;
+      st.updatedAt = now;
+    } else if(st.owner === rec.owner){
+      st.price = Number(rec.price) || st.price;      // AI가 뺏은 값 오름세도 기억
+    }
+  }
+  for(const l of LM) lmSt(l.id)._cls = lmCls(l.id);
+  recalc();
+  syncLandmarkVisual();
 }
 
 /* =========================================================================
@@ -781,7 +879,16 @@ function recalc(silent){
     if(t.lvl > 0) hasB = true;
     inc += tileIncomeWith(t, t.lvl, MY.id);
   }
-  S.income = inc; S.myCount = n;
+  /* 내가 점령한 랜드마크의 초당 수익도 합산 (실시간 순위·부재중 수익에 그대로 들어간다) */
+  let lmInc = 0, lmN = 0;
+  for(const [id, st] of LM_STATE){
+    if(st.owner !== MY.id) continue;
+    const l = LM_BY_ID.get(id);
+    if(!l) continue;
+    lmInc += l.income; lmN++;
+  }
+  S.lmIncome = lmInc; S.lmCount = lmN;
+  S.income = inc + lmInc; S.myCount = n;
   const st = n === 0 ? 0 : (!hasB ? 1 : (n < 3 ? 2 : (n < 5 ? 3 : 4)));
   if(st !== S.stage){
     S.stage = st;
@@ -856,16 +963,15 @@ const MM = (function(){
   const SITE_FILL = 'rgba(255,214,102,.22)', SITE_EDGE = 'rgba(255,214,102,.48)';
   const xOf = (c) => PAD + c * CELL, yOf = (r) => PAD + r * CELL;
 
-  /* 랜드마크·전용 부지 — 칸 목록을 옅은 금색 블록 하나로 */
-  const SITE_KEYS = [samSet, bbSet, chhSet, aptSet, ...EXCL_SITES.map(s => s.keys)];
-  const SITES = SITE_KEYS.map((keys) => {
+  /* 랜드마크·전용 부지 — 칸 목록을 옅은 금색 블록 하나로 (점령되면 주인 색으로 덮는다) */
+  const SITES = LM.map((l) => {
     let c0 = 99, c1 = -1, r0 = 99, r1 = -1;
-    for(const k of keys){
+    for(const k of l.keys){
       const [r, c] = k.split(',').map(Number);
       if(c < c0) c0 = c; if(c > c1) c1 = c;
       if(r < r0) r0 = r; if(r > r1) r1 = r;
     }
-    return { c0, c1, r0, r1 };
+    return { id: l.id, c0, c1, r0, r1 };
   });
 
   /* 배경 — 빈 칸 판·권역 경계·부지는 바뀌지 않으니 한 번만 그려 두고 매 프레임 붙인다 */
@@ -968,6 +1074,24 @@ const MM = (function(){
       g.fillRect(xOf(t.c) + 0.3, yOf(t.r) + 0.3, CELL - 0.6, CELL - 0.6);
     }
     g.globalAlpha = 1;
+
+    /* 점령된 랜드마크 — 주인 색 블록, 보호 중이면 가운데 초록 점 */
+    for(const s of SITES){
+      const st = lmSt(s.id);
+      if(!st.owner) continue;
+      const cls = lmCls(s.id);
+      const x = xOf(s.c0) + 0.3, y = yOf(s.r0) + 0.3;
+      const w = (s.c1 - s.c0 + 1) * CELL - 0.6, h = (s.r1 - s.r0 + 1) * CELL - 0.6;
+      g.fillStyle = st.owner === MY.id ? COL.me : COL.rival;
+      g.fillRect(x, y, w, h);
+      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 0.9;
+      g.strokeRect(x + 0.3, y + 0.3, w - 0.6, h - 0.6);
+      if(cls === 'shield'){
+        g.beginPath(); g.arc(x + w/2, y + h/2, 2.4, 0, Math.PI * 2);
+        g.fillStyle = COL.shield; g.fill();
+        g.strokeStyle = '#fff'; g.lineWidth = 0.7; g.stroke();
+      }
+    }
 
     /* 핫스팟 */
     for(const hp of HOT_POINTS){
@@ -2235,6 +2359,21 @@ function sitePolyOf(s){
   return [[x0+dx, y0-dy],[x1-dx, y0-dy],[x1-dx, y1+dy],[x0+dx, y1+dy],[x0+dx, y0-dy]];
 }
 
+/* 랜드마크 부지 바닥 링 — 칸 묶음의 바깥 경계 상자 */
+function lmPolyOf(l){
+  let r0 = 999, r1 = -1, c0 = 999, c1 = -1;
+  for(const k of l.keys){
+    const [r, c] = k.split(',').map(Number);
+    if(r < r0) r0 = r; if(r > r1) r1 = r;
+    if(c < c0) c0 = c; if(c > c1) c1 = c;
+  }
+  if(r1 < 0) return [];
+  const x0 = LON0 + c0*DLON, y0 = LAT0 - r0*DLAT;
+  const x1 = LON0 + (c1+1)*DLON, y1 = LAT0 - (r1+1)*DLAT;
+  const dx = DLON*0.03, dy = DLAT*0.03;
+  return [[x0+dx, y0-dy],[x1-dx, y0-dy],[x1-dx, y1+dy],[x0+dx, y1+dy],[x0+dx, y0-dy]];
+}
+
 /* 칸 → 권역/동네 경계선. 이웃 칸의 값이 다를 때만 그 변을 모은다.
    동네 경계는 같은 권역 안에서만 긋고(권역 경계가 바깥을 맡는다) 라벨은 따로 붙인다. */
 function borderSegments(kind){
@@ -2373,11 +2512,16 @@ function pushFloors(){
   if(!map.getSource('tiles-fill')) return;
   map.getSource('tiles-fill').setData(ownFillFeatures());
   dirtyFloors = false;
-  // 선택 칸 라인
+  // 선택 칸 라인 (랜드마크는 부지 전체를 두른다)
   const t = S.selected ? S.tiles.get(S.selected) : null;
+  const lmsel = S.selectedLm ? LM_BY_ID.get(S.selectedLm) : null;
   const sel = map.getSource('selected');
   if(!sel) return;
-  if(t){
+  if(lmsel){
+    sel.setData({ type:'FeatureCollection', features:[{ type:'Feature',
+      properties:{ color:'#ffffff' },
+      geometry:{ type:'Polygon', coordinates:[ lmPolyOf(lmsel) ] } }] });
+  } else if(t){
     const poly = tilePolygon(t.c, t.r, 0.02);
     sel.setData({ type:'FeatureCollection', features:[{ type:'Feature',
       properties:{ color: t.k === S.starterKey ? '#ffb524' : '#ffffff' },
@@ -2436,6 +2580,105 @@ function addBeam(lng, lat, height, radius){
 }
 for(const hp of HOT_POINTS) addBeam(hp.lng, hp.lat);
 
+/* ---------- 랜드마크 점령 연출 (v1213g) ----------
+   주인이 생기면 부지 테두리·상단 빛기둥이 주인 색(내 것 파랑 / 경쟁 주황)으로 바뀌고,
+   보호막 중에는 기둥 아래 링이 초록으로 뜬다. 주인이 없으면 금색 테두리만. */
+const LM_OWN_COLOR = { me:'#2f7ff6', rival:'#ff7f2a', shield:'#12b981' };
+const LM_BASE = { fill:'#d8c07a', op:0.34, edge:'#a8873f' };
+const lmBeamTexCache = new Map();
+function lmBeamTex(hex){
+  if(lmBeamTexCache.has(hex)) return lmBeamTexCache.get(hex);
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 256;
+  const g = cv.getContext('2d');
+  const c = new THREE.Color(hex);
+  const R = Math.round(c.r * 255), G = Math.round(c.g * 255), B = Math.round(c.b * 255);
+  const rgba = (a) => `rgba(${R},${G},${B},${a})`;
+  const grad = g.createLinearGradient(0, 256, 0, 0);
+  grad.addColorStop(0, rgba(0.56));
+  grad.addColorStop(0.24, rgba(0.40));
+  grad.addColorStop(0.58, rgba(0.18));
+  grad.addColorStop(1, rgba(0));
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 256);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  lmBeamTexCache.set(hex, t);
+  return t;
+}
+const LM_BEACONS = new Map();
+function removeLandmarkBeacon(id){
+  const b = LM_BEACONS.get(id);
+  if(!b) return;
+  scene.remove(b.group);
+  b.group.traverse(o => { if(o.geometry) o.geometry.dispose(); if(o.material) o.material.dispose(); });
+  LM_BEACONS.delete(id);
+}
+function addLandmarkBeacon(l, cls){
+  const color = LM_OWN_COLOR[cls] || '#ffd25a';
+  /* 기둥은 주인 색을 흰색 쪽으로 조금 섞어 — 같은 색으로 칠한 부지 위에서도 기둥이 또렷하게 선다 */
+  const beamColor = '#' + new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.42).getHexString();
+  const c = lmCenterOf(l);
+  const p = LL(c.lng, c.lat, 0);
+  const g = new THREE.Group(); g.position.copy(p);
+  const H = 900;
+  const outer = new THREE.Mesh(
+    new THREE.CylinderGeometry(62, 130, H, 20, 1, true),
+    new THREE.MeshBasicMaterial({ map:lmBeamTex(beamColor), transparent:true, opacity:0.95, side:THREE.DoubleSide, depthWrite:false })
+  );
+  outer.position.y = H/2;
+  const coreColor = new THREE.Color(beamColor).lerp(new THREE.Color(0xffffff), 0.5);
+  const core = new THREE.Mesh(
+    new THREE.CylinderGeometry(18, 32, H*0.9, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color:coreColor, transparent:true, opacity:0.7, side:THREE.DoubleSide, depthWrite:false, blending:THREE.AdditiveBlending })
+  );
+  core.position.y = H*0.45;
+  const orb = new THREE.Mesh(
+    new THREE.SphereGeometry(30, 14, 10),
+    new THREE.MeshBasicMaterial({ color:coreColor, transparent:true, opacity:0.85, depthWrite:false, blending:THREE.AdditiveBlending })
+  );
+  orb.position.y = H; 
+  const ringColor = cls === 'shield' ? 0x12b981 : new THREE.Color(color).getHex();
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(140, 196, 40),
+    new THREE.MeshBasicMaterial({ color:ringColor, transparent:true, opacity:0.85, side:THREE.DoubleSide, depthWrite:false })
+  );
+  ring.rotation.x = -Math.PI/2; ring.position.y = 4;
+  const glow = new THREE.Mesh(
+    new THREE.CircleGeometry(250, 40),
+    new THREE.MeshBasicMaterial({ color, transparent:true, opacity:0.10, side:THREE.DoubleSide, depthWrite:false })
+  );
+  glow.rotation.x = -Math.PI/2; glow.position.y = 3;
+  g.add(outer, core, orb, ring, glow);
+  scene.add(g);
+  LM_BEACONS.set(l.id, { group:g, outer, core, orb, ring, glow, key: cls, color });
+}
+/* 부지 바닥 — 주인 색으로 채우고 테두리도 같이 바꾼다 */
+function lmFloorFeatures(){
+  const feats = [];
+  for(const l of LM){
+    const cls = lmCls(l.id);
+    const col = cls ? LM_OWN_COLOR[cls] : null;
+    feats.push({ type:'Feature',
+      properties:{ color: col || LM_BASE.fill, op: col ? 0.50 : LM_BASE.op,
+                   edge: col || LM_BASE.edge, eop: col ? 0.95 : 0.5, ew: col ? 3.0 : 1.4 },
+      geometry:{ type:'Polygon', coordinates:[ lmPolyOf(l) ] } });
+  }
+  return { type:'FeatureCollection', features: feats };
+}
+function updateSiteFloors(){
+  const src = map.getSource('floorSite');
+  if(src) src.setData(lmFloorFeatures());
+}
+function syncLandmarkVisual(){
+  for(const l of LM){
+    const cls = lmCls(l.id);
+    const old = LM_BEACONS.get(l.id);
+    if(!cls){ if(old) removeLandmarkBeacon(l.id); continue; }
+    if(!old || old.key !== cls){ removeLandmarkBeacon(l.id); addLandmarkBeacon(l, cls); }
+  }
+  updateSiteFloors();
+  syncLandmarkLabelBadges();
+  mmDirty = true;
+}
+
 let starterBeacon = null;
 function makeStarterBeacon(t){
   removeStarterBeacon();
@@ -2479,14 +2722,15 @@ function removeStarterBeacon(){
   starterBeacon = null;
 }
 
-/* 물결 링 (구매·건설 순간) */
+/* 물결 링 (구매·건설 순간). 랜드마크는 부지가 넓어 scale 로 크게 그린다. */
 const ripples = [];
-function ripple(t){
-  const c = tileCenter(t.c, t.r);
-  const p = LL(c.lng, c.lat, 0);
+function ripple(t){ const c = tileCenter(t.c, t.r); ripplePoint(c.lng, c.lat, 1); }
+function ripplePoint(lng, lat, scale){
+  const sc = scale || 1;
+  const p = LL(lng, lat, 0);
   const now = performance.now();
   // 바닥 물결
-  const geo = new THREE.RingGeometry(60, 96, 40);
+  const geo = new THREE.RingGeometry(60 * sc, 96 * sc, 40);
   const mat = new THREE.MeshBasicMaterial({ color:0xffd25a, transparent:true, opacity:0.95, side:THREE.DoubleSide, depthWrite:false });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.rotation.x = -Math.PI/2;
@@ -2494,9 +2738,9 @@ function ripple(t){
   scene.add(mesh);
   ripples.push({ mesh, t0:now, kind:'ring' });
   // 짧게 솟는 빛기둥 (매입·건설 순간을 눈에 띄게)
-  const H = 430;
+  const H = 430 * (sc > 1 ? 1.8 : 1);
   const col = new THREE.Mesh(
-    new THREE.CylinderGeometry(50, 96, H, 20, 1, true),
+    new THREE.CylinderGeometry(50 * sc, 96 * sc, H, 20, 1, true),
     new THREE.MeshBasicMaterial({ color:0xffd25a, transparent:true, opacity:0.5,
       side:THREE.DoubleSide, depthWrite:false, blending:THREE.AdditiveBlending })
   );
@@ -2605,6 +2849,8 @@ function pickTile(px, py){
     const { col, row } = idx(lng, lat);
     if(!inGrid(row, col)) return null;
     const k = keyOf(row, col);
+    const lm = LM_KEY.get(k);
+    if(lm) return { blocked:true, lm, k };
     if(samSet.has(k) || aptSet.has(k) || exclSet.has(k)) return { blocked:true, k };
     return S.tiles.get(k) || null;
   }
@@ -2623,9 +2869,9 @@ function toast(msg){
   toastTimer = setTimeout(() => el.classList.remove('show'), 1900);
 }
 
-function coinPop(t, text, cls){
-  const c = tileCenter(t.c, t.r);
-  const p = map.project([c.lng, c.lat]);
+function coinPop(t, text, cls){ const c = tileCenter(t.c, t.r); coinPopAt(c.lng, c.lat, text, cls); }
+function coinPopAt(lng, lat, text, cls){
+  const p = map.project([lng, lat]);
   const d = document.createElement('div');
   d.className = 'pop ' + (cls || '');
   d.textContent = text;
@@ -2641,7 +2887,7 @@ function renderHUD(){
   $('#incAmt').textContent = Math.round(S.income).toLocaleString();
   const rows = rankingRows();
   const meRow = rows.find(r => r.me);
-  $('#landAmt').textContent = `내 땅 ${S.myCount}칸` + (meRow ? ` · 순위 ${meRow.rank}위` : '');
+  $('#landAmt').textContent = `내 땅 ${S.myCount}칸` + (S.lmCount ? ` · 👑${S.lmCount}` : '') + (meRow ? ` · 순위 ${meRow.rank}위` : '');
   $('#nameTxt').textContent = MY.name;
   $('#hotChip').hidden = S.stage < 4;
   $('#legend').classList.toggle('on', S.myCount >= 2);
@@ -2682,6 +2928,8 @@ function renderSheet(){
   const sheet = $('#sheet');
   const t = S.selected ? S.tiles.get(S.selected) : null;
   const credit = '<div class="credit">지도 © OpenStreetMap · OpenFreeMap · 3D Three.js<span class="ver">v' + BUILD + '</span></div>';
+
+  if(S.selectedLm){ renderLandmarkSheet(LM_BY_ID.get(S.selectedLm), credit); return; }
 
   if(!t){
     sheet.innerHTML = `
@@ -2827,10 +3075,72 @@ function renderSheet(){
   showSheet(sheet);
 }
 
+/* 랜드마크 전용 바텀 시트 — 점령·뺏어오기 (v1213g) */
+function renderLandmarkSheet(l, credit){
+  const sheet = $('#sheet');
+  if(!l){ S.selectedLm = null; closeSheet(); return; }
+  const st = lmSt(l.id);
+  const cls = lmCls(l.id);
+  const mine = cls === 'me';
+  const shield = cls === 'shield';
+  const owned = !!st.owner;
+  const ownerName = esc(st.ownerName || (st.owner ? '다른 참가자' : ''));
+  const price = lmClaimPrice(l);
+  const lack = S.cash < price;
+  const tierTxt = l.tier === '최고봉' ? '👑' : l.tier === '핵심' ? '핵' : '중';
+  const tierCls = l.tier === '최고봉' ? 'S' : l.tier === '핵심' ? 'A' : 'B';
+
+  const title = mine ? `👑 ${l.name}` : `${l.emoji} ${l.name}`;
+  const sub = mine ? `내 랜드마크 · 초당 +${Math.round(l.income).toLocaleString()}원`
+    : owned ? `${ownerName}님 점령${shield ? ` · 🛡 보호 ${lmProtMins(l.id)}분 남음` : ' · 지금 빼앗을 수 있어요'}`
+    : `${l.tier} 랜드마크 · 아직 주인 없음`;
+
+  let html = '<div class="grip"><div class="grab"></div></div>';
+  html += `<div class="shead">
+    <div><div class="stitle">${title}</div><div class="ssub">${sub}</div></div>
+    <div class="sright"><div class="tier ${tierCls}">${tierTxt}</div><button class="sx" data-act="close" aria-label="시트 닫기">✕</button></div></div>`;
+
+  const chips = [];
+  if(mine) chips.push('<span class="b lm">👑 내 점령</span>');
+  else if(owned) chips.push(`<span class="b lm">👑 ${ownerName}</span>`);
+  if(shield) chips.push(`<span class="b sh">🛡 보호 ${lmProtMins(l.id)}분</span>`);
+  else if(mine) chips.push(`<span class="b sh">🛡 ${lmProtMins(l.id) > 0 ? '보호 ' + lmProtMins(l.id) + '분' : '보호 끝'}</span>`);
+  chips.push('<span class="b hot">옆 칸 ×2 유지</span>');
+  html += `<div class="bonus">${chips.join('')}</div>`;
+
+  html += `<div class="stats">
+    ${statHTML('초당 수익', Math.round(l.income).toLocaleString(), '원')}
+    ${statHTML(owned && !mine ? '빼앗는 데' : mine ? '내가 낸 값' : '점령가', fmtShort(mine ? (Number(st.price) || l.price) : price), '원')}
+    ${statHTML('옆 칸 수익', '×2', '배')}
+  </div>`;
+
+  if(mine){
+    html += `<div class="btns"><button class="btn blue" disabled>👑 내 랜드마크
+      <small>초당 +${Math.round(l.income).toLocaleString()}원이 내 수익에 합산돼요 · 15분 보호</small></button></div>`;
+  } else if(!owned){
+    html += `<div class="btns"><button class="btn ${lack?'locked':'primary'}" ${lack?'disabled':''} data-act="lmclaim">
+      🚩 점령하기 · ${fmtShort(price)}원
+      <small>${lack ? '현금 부족' + affordNote(price) : '한 번에 통째로 매입 · 사면 15분 보호'}</small>
+    </button></div>`;
+  } else if(shield){
+    html += `<div class="btns"><button class="btn locked" disabled>🛡 보호 중 · ${lmProtMins(l.id)}분 남음
+      <small>${ownerName}님이 점령 · 보호가 끝나면 뺏어올 수 있어요</small></button></div>`;
+  } else {
+    html += `<div class="btns"><button class="btn ${lack?'locked':'primary'}" ${lack?'disabled':''} data-act="lmtake">
+      ⚔️ 뺏어오기 · ${fmtShort(price)}원
+      <small>${lack ? '현금 부족' + affordNote(price) : `${ownerName}님에게 지급 · 15분 보호`}</small>
+    </button></div>`;
+  }
+  html += credit;
+  sheet.innerHTML = html;
+  showSheet(sheet);
+}
+
 /* =========================================================================
    13. 게임 동작
    ========================================================================= */
 function selectTile(k, opts){
+  S.selectedLm = null;
   S.selected = k;
   renderSheet();
   if(map.getSource('selected')) pushFloors();
@@ -2995,6 +3305,140 @@ function afterTake(t, cost, prev, prevName){
   if(prev && prev !== MY.id && S.netMode === 'live') payOwner(prev, cost);
 }
 
+/* ---------- 랜드마크 점령 · 뺏어오기 (v1213g) ---------- */
+function openLandmark(l){
+  if(!l) return;
+  S.selectedLm = l.id;
+  S.selected = null;
+  renderSheet();
+  if(map.getSource('selected')) pushFloors();
+}
+
+const pendingLm = new Set();      // 거래 중인 랜드마크 — 들어오는 스냅샷이 덮어쓰지 않게
+
+function claimLandmark(l){
+  if(!l) return;
+  const st = lmSt(l.id);
+  if(st.owner){ toast('이미 주인이 있어요 · 뺏어오기로 도전해 보세요'); renderSheet(); return; }
+  if(S.netMode === 'connecting'){ toast('실시간 세계에 연결 중이에요 · 잠시만요'); return; }
+  const price = Number(st.price) || l.price;
+  if(S.cash < price){ toast('현금이 조금 부족해요'); return; }
+  if(S.netMode !== 'live'){
+    st.owner = MY.id; st.ownerName = MY.name; st.price = price;
+    st.protectedUntil = srvNow() + LM_PROT_MS; st.updatedAt = srvNow(); st._cls = 'me';
+    afterLandmarkClaim(l, price);
+    return;
+  }
+
+  pendingLm.add(l.id);
+  R('/landmarks/' + l.id).transaction(cur => {
+    if(cur && cur.owner) return undefined;                  // 이미 다른 사람이 점령 → 취소
+    return { price: price, owner: MY.id, ownerName: MY.name,
+             protectedUntil: srvNow() + LM_PROT_MS, since: srvNow(), updatedAt: srvNow() };
+  }).then(res => {
+    pendingLm.delete(l.id);
+    const v = res && res.snapshot && res.snapshot.val();
+    if(!res || !res.committed || !v || v.owner !== MY.id){
+      if(v) applyLandmarkRec(l.id, v);
+      syncLandmarkVisual();
+      toast('앗, 방금 다른 참가자가 먼저 점령했어요');
+      renderAll();
+      return;
+    }
+    applyLandmarkRec(l.id, v);
+    afterLandmarkClaim(l, price);
+  }).catch(() => {
+    pendingLm.delete(l.id);
+    toast('연결이 불안정해요 · 잠시 뒤 다시 눌러 주세요');
+  });
+}
+
+function afterLandmarkClaim(l, price){
+  S.cash = Math.max(0, S.cash - price);
+  const c = lmCenterOf(l);
+  recalc();
+  syncLandmarkVisual();
+  ripplePoint(c.lng, c.lat, 2.6);
+  coinPopAt(c.lng, c.lat, '－' + fmtShort(price) + '원', 'minus');
+  toast(`🚩 ${l.name} 점령! 초당 +${Math.round(l.income).toLocaleString()}원 · 15분 보호`);
+  S.selectedLm = l.id; S.selected = null;
+  renderAll();
+  saveGame(); pushMe();
+}
+
+function takeLandmark(l){
+  if(!l) return;
+  const st = lmSt(l.id);
+  if(!st.owner || st.owner === MY.id) return;
+  if(Number(st.protectedUntil || 0) > srvNow()){
+    toast(`🛡 보호 중이에요 · ${lmProtMins(l.id)}분 뒤 뺏어올 수 있어요`);
+    return;
+  }
+  const price = lmNextPrice(st.price);
+  if(S.cash < price){ toast('현금이 조금 부족해요'); return; }
+  const prev = st.owner, prevName = st.ownerName;
+  if(S.netMode !== 'live'){
+    st.owner = MY.id; st.ownerName = MY.name; st.price = price;
+    st.protectedUntil = srvNow() + LM_PROT_MS; st.updatedAt = srvNow(); st._cls = 'me';
+    afterLandmarkTake(l, price, prev, prevName);
+    return;
+  }
+
+  pendingLm.add(l.id);
+  R('/landmarks/' + l.id).transaction(cur => {
+    if(!cur || !cur.owner || cur.owner === MY.id) return undefined;
+    if(Number(cur.protectedUntil) > srvNow()) return undefined;
+    const cost = lmNextPrice(Number(cur.price) || l.price);
+    if(S.cash < cost) return undefined;                     // 그새 값이 올랐다 → 취소
+    return { price: cost, owner: MY.id, ownerName: MY.name,
+             protectedUntil: srvNow() + LM_PROT_MS, since: srvNow(), updatedAt: srvNow() };
+  }).then(res => {
+    pendingLm.delete(l.id);
+    const v = res && res.snapshot && res.snapshot.val();
+    if(!res || !res.committed || !v || v.owner !== MY.id){
+      if(v) applyLandmarkRec(l.id, v);
+      syncLandmarkVisual();
+      toast('지금은 뺏어올 수 없어요 · 보호 중이거나 먼저 바뀌었어요');
+      renderAll();
+      return;
+    }
+    const paid = Number(v.price) || price;
+    applyLandmarkRec(l.id, v);
+    afterLandmarkTake(l, paid, prev, prevName);
+  }).catch(() => {
+    pendingLm.delete(l.id);
+    toast('연결이 불안정해요 · 잠시 뒤 다시 눌러 주세요');
+  });
+}
+
+function afterLandmarkTake(l, paid, prev, prevName){
+  S.cash = Math.max(0, S.cash - paid);
+  const c = lmCenterOf(l);
+  recalc();
+  syncLandmarkVisual();
+  ripplePoint(c.lng, c.lat, 2.6);
+  coinPopAt(c.lng, c.lat, '⚔️ 뺏어옴', 'gold');
+  toast(`⚔️ ${l.name} 빼앗음! ${prevName || '이웃'}님에게 ${fmtShort(paid)}원 지급 · 15분 보호`);
+  S.selectedLm = l.id; S.selected = null;
+  renderAll();
+  saveGame(); pushMe();
+  if(prev && prev !== MY.id && S.netMode === 'live') payOwner(prev, paid);
+}
+
+/* 들어오는 랜드마크 기록 — 바뀐 것만 골라 반영 */
+function applyLandmarkRec(id, rec){
+  const l = LM_BY_ID.get(id);
+  if(!l) return;
+  const st = lmSt(id);
+  st.owner = rec && rec.owner ? String(rec.owner) : null;
+  st.ownerName = st.owner ? String(rec.ownerName || '') : '';
+  const p = Number(rec && rec.price);
+  st.price = Number.isFinite(p) && p > 0 ? p : l.price;
+  st.protectedUntil = st.owner ? Number(rec.protectedUntil) || 0 : 0;
+  st.updatedAt = st.owner ? Number(rec.updatedAt) || 0 : 0;
+  st._cls = lmCls(id);
+}
+
 function renderAll(){
   renderHUD();
   renderSheet();
@@ -3018,12 +3462,24 @@ function refreshClasses(){
     if(map.getSource('tiles-fill')) pushFloors();
     if(S.selected) renderSheet();
   }
+  /* 랜드마크 — 보호 만료·점령이 바뀌면 부지 색·기둥·라벨도 같이 바뀐다 */
+  let lmCh = 0;
+  for(const l of LM){
+    const c = lmCls(l.id);
+    const st = lmSt(l.id);
+    if(c !== st._cls){ st._cls = c; lmCh++; }
+  }
+  if(lmCh) syncLandmarkVisual();
   /* 보호 남은 시간은 15초에 한 번 시트에 다시 적는다 */
   const nowMs = Date.now();
   if(S.selected && nowMs - sheetAt > 15000){
     sheetAt = nowMs;
     const t = S.tiles.get(S.selected);
     if(t && t.owner && protLeft(t) > 0) renderSheet();
+  }
+  if(S.selectedLm && nowMs - sheetAt > 15000){
+    sheetAt = nowMs;
+    renderSheet();
   }
 }
 let sheetAt = 0;
@@ -3036,10 +3492,13 @@ $('#sheet').addEventListener('click', (e) => {
   if(!btn || btn.disabled) return;
   const act = btn.dataset.act;
   const t = S.selected ? S.tiles.get(S.selected) : null;
+  const lm = S.selectedLm ? LM_BY_ID.get(S.selectedLm) : null;
   if(act === 'close') closeSheet();
   else if(act === 'buy' && t) buyTile(t);
   else if(act === 'build' && t) buildTile(t);
   else if(act === 'take' && t) takeTile(t);
+  else if(act === 'lmclaim' && lm) claimLandmark(lm);
+  else if(act === 'lmtake' && lm) takeLandmark(lm);
   else if(act === 'next'){
     const nt = nearestEmptyTile(S.selected);
     if(nt) selectTile(nt.k, { pop: nt.k === S.starterKey ? '첫 땅' : null });
@@ -3068,6 +3527,7 @@ function showSheet(sh){
     sh.style.transform = '';
   }
   sh.classList.remove('hidden');
+  sheetAt = Date.now();          // 방금 그렸으니 보호 시간 갱신은 15초 뒤에
 }
 
 function closeSheet(){
@@ -3078,6 +3538,7 @@ function closeSheet(){
   sh.style.transform = 'translate3d(0,110%,0)';
   sh.classList.add('hidden');
   S.selected = null;
+  S.selectedLm = null;
   if(map.getSource('selected')) pushFloors();      // 선택 하이라이트 정리
   setTimeout(() => { if(sh.classList.contains('hidden')) sh.style.transform = ''; }, 320);
 }
@@ -3254,6 +3715,7 @@ map.on('click', (e) => {
     return;
   }
   if(hit.blocked){
+    if(hit.lm){ openLandmark(hit.lm); return; }
     toast('여기는 전용 부지예요 · 살 수 없어요');
     return;
   }
@@ -3298,19 +3760,18 @@ function labelEl(html, cls){
 const hotLabels = [];
 const lmLabels = [];
 function addLabels(){
-  const put = (html, cls, lng, lat, off) => {
+  const put = (html, cls, lng, lat, off, lmId) => {
     const el = labelEl(html, cls);
     new maplibregl.Marker({ element: el, anchor:'bottom', offset: off || [0,-28] })
       .setLngLat([lng, lat]).addTo(map);
-    lmLabels.push(el);
+    lmLabels.push({ el, lmId: lmId || null, base: html });
   };
-  put('🏭 삼성 디지털시티','blue', samSite.lng, samSite.lat + 0.0022, [0,-30]);
-  put('<i style="background:#ffd25a"></i>빅버드 · 수원월드컵','gold', bbSite.lng, bbSite.lat + 0.0016, [0,-24]);
-  put('🏛 수원시청','mint', chhSite.lng + 0.0016, chhSite.lat, [0,-26]);
-  put('<svg class="shield" viewBox="0 0 10 12" fill="#0e8f63"><path d="M5 0l5 2v4.2C10 9.4 7.8 11 5 12 2.2 11 0 9.4 0 6.2V2z"/></svg>아파트대단지','', aptSite.lng, aptSite.lat + 0.0016, [0,-30]);
-  for(const s of EXCL_SITES){
-    put(s.emoji + ' ' + s.name, s.key === 'station' ? 'blue' : s.key === 'hwaseong' ? 'gold' : '',
-        s.lng, s.lat + 0.0016, [0,-26]);
+  const lmOffset = { samsung:[0,-30], bigbird:[0,-24], cityhall:[0,-26], apt:[0,-30] };
+  for(const l of LM){
+    const c = lmCenterOf(l);
+    const lng = c.lng + (l.id === 'cityhall' ? 0.0016 : 0);
+    const lat = c.lat + (l.id === 'samsung' ? 0.0022 : 0.0016);
+    put(l.emoji + ' ' + l.name, '', lng, lat, lmOffset[l.id] || [0,-26], l.id);
   }
   for(const hp of HOT_POINTS){
     const el = labelEl('🔥 핫스팟 ×2','gold');
@@ -3326,7 +3787,25 @@ function showHotLabels(on){
 /* 랜드마크 말풍선은 가까이 들어왔을 때만 — 도시 전경에서는 권역 라벨만 보인다 */
 function syncLandmarkLabels(){
   const on = map.getZoom() >= 13.4;
-  for(const el of lmLabels) el.style.display = on ? 'block' : 'none';
+  for(const it of lmLabels) it.el.style.display = on ? 'block' : 'none';
+}
+/* 점령되면 라벨에 👑 주인 닉네임을 붙이고 말풍선 색을 주인 색으로 */
+function syncLandmarkLabelBadges(){
+  for(const it of lmLabels){
+    if(!it.lmId) continue;
+    const b = it.el.querySelector('.bubble');
+    if(!b) continue;
+    const cls = lmCls(it.lmId);
+    let html = it.base;
+    if(cls){
+      html += ` <span class="lnowner ${cls}">👑 ${esc(lmOwnerName(it.lmId))}</span>`;
+      if(cls === 'shield') html += ' <span class="lnsh">🛡</span>';
+    }
+    b.innerHTML = html;
+    b.classList.toggle('own-me', cls === 'me');
+    b.classList.toggle('own-rival', cls === 'rival');
+    b.classList.toggle('own-shield', cls === 'shield');
+  }
 }
 
 /* =========================================================================
@@ -3405,6 +3884,7 @@ function pushMe(){
     cash: Math.round(S.cash),
     incomePerSec: Math.round(S.income),
     tileCount: S.myCount,
+    landmarkCount: S.lmCount || 0,
     lastActiveAt: srvNow(),
   }).catch(() => {});
 }
@@ -3482,6 +3962,33 @@ function onPlayers(data){
   rankCache = null;
   renderHUD();
   if(rankOpen()) renderRank();
+}
+
+/* ---------- 랜드마크 소유권 (/landmarks) ---------- */
+function applyLandmarks(data){
+  let changed = false, lost = 0, got = 0;
+  for(const l of LM){
+    if(pendingLm.has(l.id)) continue;            // 거래 중인 곳은 내 결과가 올 때까지 그대로
+    const st = lmSt(l.id);
+    const rec = data ? data[l.id] : null;
+    const prevOwner = st.owner || null;
+    const prevSig = [st.owner || '', Math.round(Number(st.price) || 0), Math.round(Number(st.protectedUntil) || 0)].join('|');
+    applyLandmarkRec(l.id, rec || { price: l.price });
+    const nextSig = [st.owner || '', Math.round(Number(st.price) || 0), Math.round(Number(st.protectedUntil) || 0)].join('|');
+    if(prevSig !== nextSig){
+      changed = true;
+      if(prevOwner === MY.id && st.owner !== MY.id) lost++;
+      if(st.owner === MY.id && prevOwner !== MY.id) got++;
+    }
+  }
+  if(!changed) return;
+  recalc();
+  syncLandmarkVisual();
+  renderHUD();
+  if(S.selectedLm) renderSheet();
+  if(rankOpen()) renderRank();
+  if(lost) setTimeout(() => toast(`😮 내 랜드마크 ${lost}곳을 빼앗겼어요`), 420);
+  else if(got) setTimeout(() => toast(`👑 랜드마크 ${got}곳을 차지했어요`), 420);
 }
 
 /* ---------- 3일 미접속 땅 자동 해제 ---------- */
@@ -3566,6 +4073,16 @@ function npcPlayers(tiles, now){
   }
   return out;
 }
+/* 랜드마크 노드가 비어 있을 때만 초기값(가격만) 깔아 둔다 — 일반 땅 시드(seedV 3)는 건드리지 않는다 */
+async function seedLandmarks(){
+  await R('/landmarks').transaction(cur => {
+    if(cur && Object.keys(cur).length) return undefined;
+    const out = {};
+    for(const l of LM) out[l.id] = { price: l.price, protectedUntil: 0, updatedAt: srvNow() };
+    return out;
+  }).catch(() => {});
+}
+
 async function seedWorld(){
   /* 수원 전역을 40×25(1,000칸)으로 다시 늘었다 — 예전 49×31 좌표 데이터는 전부 버린다.
      seedV 3 으로 올리면서 /tiles·/players·/claims 를 비우고 권역별 AI 로 다시 깐다.
@@ -3574,7 +4091,11 @@ async function seedWorld(){
     const v = Number(cur) || 0;
     return v < 3 ? 3 : undefined;
   });
-  if(!res || !res.committed) return;
+  if(!res || !res.committed){
+    /* 이미 시드된 세계 — 빌드 표기만 새 빌드로 맞춘다 */
+    await R('/meta/seedBuild').transaction(cur => (cur === BUILD ? undefined : BUILD)).catch(() => {});
+    return;
+  }
   const now = srvNow();
   try{
     await R('/tiles').remove();
@@ -3587,7 +4108,7 @@ async function seedWorld(){
   for(const [k, v] of Object.entries(tiles)) batch['tiles/' + k] = v;
   for(const [pid, v] of Object.entries(players)) batch['players/' + pid] = v;
   batch['meta/seededAt'] = now;
-  batch['meta/seedBuild'] = '1213f';
+  batch['meta/seedBuild'] = BUILD;
   try{
     await R('').update(batch);
   }catch(e){
@@ -3613,6 +4134,8 @@ async function connectWorld(){
     });
 
     await seedWorld();
+    await seedLandmarks();
+    applyLandmarks((await R('/landmarks').once('value')).val() || {});
 
     const meRef = R('/players/' + MY.id);
     const meRes = await meRef.transaction(cur => {
@@ -3641,6 +4164,7 @@ async function connectWorld(){
 
     R('/tiles').on('value', (s) => { onTiles(s.val() || {}, false); });
     R('/players').on('value', (s) => onPlayers(s.val() || {}));
+    R('/landmarks').on('value', (s) => applyLandmarks(s.val() || {}));
     watchClaims();
 
     lastPush = 0; pushMe();
@@ -3683,6 +4207,7 @@ function goSolo(reason){
   NET.ready = false;
   updateLiveChip();
   soloWorld(Date.now());
+  soloLandmarks(Date.now());
   rebuildTiles();
   recalc();
   // 오프라인 보상(저장 시각 기준 · 최대 8시간의 30%)
@@ -3729,10 +4254,20 @@ function rankingRows(){
     a.income += tileIncomeWith(t, t.lvl, t.owner);
     if(t.ownerName && t.owner !== MY.id) a.name = t.ownerName;
   }
+  /* 점령한 랜드마크의 초당 수익도 순위에 합산 */
+  for(const [id, st] of LM_STATE){
+    if(!st.owner) continue;
+    const l = LM_BY_ID.get(id);
+    if(!l) continue;
+    let a = agg.get(st.owner);
+    if(!a){ a = { pid: st.owner, name: st.ownerName || '참가자', ai: String(st.owner).indexOf('ai_') === 0, tiles: 0, income: 0, cash: 0, lms: 0 }; agg.set(st.owner, a); }
+    a.lms = (a.lms || 0) + 1;
+    a.income += l.income;
+  }
   let me = agg.get(MY.id);
   if(!me){ me = { pid: MY.id, name: MY.name, ai: false, tiles: 0, income: 0, cash: 0 }; agg.set(MY.id, me); }
-  me.name = MY.name; me.tiles = S.myCount; me.income = S.income; me.cash = S.cash;
-  const rows = [...agg.values()].filter(r => r.tiles > 0 || r.pid === MY.id);
+  me.name = MY.name; me.tiles = S.myCount; me.income = S.income; me.cash = S.cash; me.lms = S.lmCount || 0;
+  const rows = [...agg.values()].filter(r => r.tiles > 0 || r.lms > 0 || r.pid === MY.id);
   rows.sort((a, b) => (b.income - a.income) || (b.cash - a.cash) || (b.tiles - a.tiles));
   rows.forEach((r, i) => { r.rank = i + 1; r.me = r.pid === MY.id; });
   rankCache = rows;
@@ -3743,7 +4278,7 @@ function rankRowHtml(r){
   const medal = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : String(r.rank);
   return `<div class="rrow${r.me ? ' me' : ''}">
       <span class="rk m${r.rank <= 3 ? r.rank : ''}">${medal}</span>
-      <span class="rn">${esc(r.name)}${r.me ? '<em>나</em>' : ''}${r.ai ? '<s>AI</s>' : ''}</span>
+      <span class="rn">${esc(r.name)}${r.me ? '<em>나</em>' : ''}${r.ai ? '<s>AI</s>' : ''}${r.lms ? `<em class="lmc">👑${r.lms}</em>` : ''}</span>
       <span class="rv">${Math.round(r.income).toLocaleString()}원/초</span>
       <span class="rt">${r.tiles}칸</span>
     </div>`;
@@ -4286,18 +4821,14 @@ map.on('load', () => {
   });
 
   // 랜드마크 부지 바닥 — 3D 모델이 있는 2곳 + 전용 부지 6곳
-  const siteFeats = [
-    { type:'Feature', properties:{ color:'#2f7ff6' }, geometry:{ type:'Polygon', coordinates:[samPoly] } },
-    { type:'Feature', properties:{ color:'#12b981' }, geometry:{ type:'Polygon', coordinates:[aptPoly] } },
-  ];
-  for(const s of EXCL_SITES){
-    siteFeats.push({ type:'Feature', properties:{ color: s.color }, geometry:{ type:'Polygon', coordinates:[ sitePolyOf(s) ] } });
-  }
-  map.addSource('floorSite', { type:'geojson', data:{ type:'FeatureCollection', features: siteFeats } });
+  /* 랜드마크 부지 바닥 — 주인이 없으면 금색, 점령되면 주인 색(파랑·주황·보호 초록) */
+  map.addSource('floorSite', { type:'geojson', data: lmFloorFeatures() });
   map.addLayer({ id:'floor-site-shadow', type:'fill', source:'floorSite',
     paint:{ 'fill-color':'#0b1a33', 'fill-opacity':0.15, 'fill-translate':[1.4,2.6], 'fill-translate-anchor':'viewport' } });
   map.addLayer({ id:'floor-site', type:'fill', source:'floorSite',
-    paint:{ 'fill-color':['get','color'], 'fill-opacity':0.42 } });
+    paint:{ 'fill-color':['get','color'], 'fill-opacity':['get','op'] } });
+  map.addLayer({ id:'floor-site-edge', type:'line', source:'floorSite',
+    paint:{ 'line-color':['get','edge'], 'line-opacity':['get','eop'], 'line-width':['get','ew'] } });
 
   // ① 권역 면 (색을 옅게 갈아 칠함)
   map.addSource('zone-fill', { type:'geojson', data: zoneFillFeatures() });
@@ -4376,6 +4907,7 @@ map.on('load', () => {
   map.addLayer(hybridLayer, 'district-label');   // 3D 건물은 라벨 아래에 깔리게 (라벨이 묻히지 않게)
   addLabels();
   syncLandmarkLabels();
+  syncLandmarkVisual();                 // 이미 점령된 랜드마크가 있으면 부지 색·빛기둥을 바로 켠다
   mapReady = true;
 
   showHotLabels(S.stage >= 4);
@@ -4459,6 +4991,21 @@ function frame(now){
     b.outer.material.opacity = 0.86 + Math.sin(tsec*1.3 + i)*0.1;
     b.core.material.opacity  = 0.44 + Math.sin(tsec*1.8 + i)*0.08;
     b.ring.scale.setScalar(1 + Math.sin(tsec*1.1 + i)*0.06);
+  }
+  /* 랜드마크 점령 빛기둥 — 주인 색으로 숨쉬듯, 보호 중이면 아래 링이 초록으로 맥동 */
+  let lbI = 0;
+  for(const b of LM_BEACONS.values()){
+    const ph = tsec * 1.15 + (++lbI) * 0.63;
+    b.outer.material.opacity = 0.70 + Math.sin(ph) * 0.10;
+    b.core.material.opacity  = 0.44 + Math.sin(ph * 1.4) * 0.08;
+    const rs = 1 + Math.sin(ph * 0.9) * 0.05;
+    b.ring.scale.set(rs, rs, rs);
+    b.ring.material.opacity = b.key === 'shield' ? (0.68 + Math.sin(ph * 2.4) * 0.26) : 0.82 + Math.sin(ph) * 0.12;
+    if(b.orb){
+      const os = 1 + Math.sin(ph * 1.6) * 0.18;
+      b.orb.scale.set(os, os, os);
+      b.orb.material.opacity = 0.68 + Math.sin(ph * 1.6) * 0.22;
+    }
   }
   if(starterBeacon){
     const s = 1 + Math.sin(tsec*3.2)*0.14;
@@ -4577,17 +5124,27 @@ window.__game = {
   build: () => { const t = S.tiles.get(S.selected); if(t) buildTile(t); },
   take: () => { const t = S.tiles.get(S.selected); if(t) takeTile(t); },
   select: (k) => selectTile(k),
-  tap: (x, y) => { const h = pickTile(x, y); return h && (h.blocked ? 'blocked' : h.k); },
+  openLandmark: (id) => openLandmark(LM_BY_ID.get(id)),
+  claimLandmark: (id) => claimLandmark(LM_BY_ID.get(id)),
+  takeLandmark: (id) => takeLandmark(LM_BY_ID.get(id)),
+  tap: (x, y) => { const h = pickTile(x, y); return h && (h.blocked ? (h.lm ? 'lm:' + h.lm.id : 'blocked') : h.k); },
   rebuild: rebuildTiles,
   net: NET, me: MY,
 };
 window.__world = {
   net: NET, me: MY, srvNow, rankingRows, reclaimInactive, pushMe, saveName, openRank,
   closeModal, beginOnboarding, centerOnMine, goSolo, BLDS, BLD_H,
-  lmOf, hotSet, tileIncomeWith, takeoverCost, protLeft, protMins, ownCls, options: { MAX_LV, PROT_MS, RECLAIM_MS },
+  lmOf, hotSet, tileIncomeWith, takeoverCost, protLeft, protMins, ownCls, options: { MAX_LV, PROT_MS, RECLAIM_MS, LM_PROT_MS },
   zones: ZONE_META, districts: DISTRICTS, cellZone: CELL_ZONE, cellDist: CELL_DIST, grid: { COLS, ROWS, LON0, LAT0, DLON, DLAT, origin: ORIGIN, mLon: M_LON, mLat: M_LAT },
-  landmarks: LANDMARKS.map(L => ({ name: L.name, keys: [...L.keys] })),
+  landmarks: LM.map(L => ({ id: L.id, name: L.name, tier: L.tier, price: L.price, income: L.income, keys: [...L.keys], center: lmCenterOf(L) })),
   exclSites: EXCL_SITES.map(s => ({ key: s.key, name: s.name, row0: s.row0, col0: s.col0, lng: s.lng, lat: s.lat })),
+  lmState: () => Object.fromEntries([...LM_STATE].map(([id, st]) => [id, { owner: st.owner || null, ownerName: st.ownerName || '', price: Math.round(Number(st.price) || 0), protectedUntil: Math.round(Number(st.protectedUntil) || 0), cls: lmCls(id) }])),
+  lmClaimPrice, lmNextPrice, lmCls, lmProtMins, openLandmark: (id) => openLandmark(LM_BY_ID.get(id)),
+  lmClaim: (id) => claimLandmark(LM_BY_ID.get(id)), lmTake: (id) => takeLandmark(LM_BY_ID.get(id)),
+  syncLandmarkVisual, lmCenterOf,
+  lmBeacons: () => LM_BEACONS.size,
+  siteFloors: () => lmFloorFeatures().features.map(f => ({ color:f.properties.color, edge:f.properties.edge, ew:f.properties.ew })),
+  lmPatch: (id, patch) => { Object.assign(lmSt(id), patch || {}); lmSt(id)._cls = lmCls(id); syncLandmarkVisual(); recalc(); renderHUD(); if(S.selectedLm) renderSheet(); },
 };
 </script>
 </body>

@@ -54,6 +54,12 @@
     font-size:10.5px;font-weight:800;color:#0b1220;box-shadow:0 6px 16px rgba(6,20,40,.18);backdrop-filter:blur(6px);
   }
   .chip.gold{background:linear-gradient(150deg,#ffd25a,#f0a500);color:#3d2600}
+  .chip.zone{background:rgba(255,255,255,.93);color:#1b2a41;font-size:10px;padding:5px 8px}
+  .chip.zone i{width:8px;height:8px;border-radius:50%;background:#7c3aed;box-shadow:0 0 0 1.5px rgba(255,255,255,.85)}
+  .chip.zone b{font-weight:900;letter-spacing:-.01em}
+  .chip.zone s{text-decoration:none;font-weight:800;color:#7c8aa0;font-size:9px}
+  #zoneChip{position:absolute;left:11px;top:260px;z-index:11;pointer-events:none;transition:opacity .18s ease}
+  #zoneChip.hide{opacity:0}
   .chip[hidden]{display:none}
 
   /* 목표 칩 · 범례 */
@@ -260,6 +266,7 @@
 </div>
 
 <canvas id="minimap" role="button" aria-label="미니맵 · 누르면 그 자리로 이동"></canvas>
+<div class="chip zone" id="zoneChip" role="status" aria-label="지금 보고 있는 권역"><i></i><b>수원</b><s>권역</s></div>
 
 <div class="sheet hidden" id="sheet"></div>
 <div id="fx"></div>
@@ -314,7 +321,10 @@ try{
 if(!/^p_[a-z0-9]{6,}$/.test(MY.id)) MY.id = makePid();
 try{ localStorage.setItem(PID_KEY, MY.id); }catch(e){}
 
-const ORIGIN = [num('cx', 127.0385), num('cy', 37.2680)];
+/* 3D 좌표 원점 — 격자 한가운데(수원 전역에서 왜곡이 가장 작다) */
+const ORIGIN = [num('cx', 127.0100), num('cy', 37.2723)];
+/* 처음 카메라 — 수원 한가운데(인계·화성행궁 사이)에서 도시 전체를 넓게 */
+const START = [num('sx', 127.0215), num('sy', 37.2712)];
 const M_LAT = 111319.5;
 const M_LON = M_LAT * Math.cos(ORIGIN[1] * Math.PI / 180);
 const LL = (lng, lat, h = 0) =>
@@ -345,9 +355,13 @@ const cashTxt = (n) => (n >= 1e8 ? fmtShort(n) : (Math.max(0,n)/10000).toFixed(1
 /* =========================================================================
    1. 격자 · 구역 · 땅값
    ========================================================================= */
-const COLS = 22, ROWS = 17;
-const LON0 = 127.0180, LAT0 = 37.2920;
-const DLON = 0.0032, DLAT = 0.00256;              // ≈ 283.8m × 285.1m
+/* 수원 전역 격자 — 2D 본판(suwon_seasons)과 같은 31×49 = 1,519칸, 같은 경계.
+   한 칸 ≈ 275m(동서) × 284m(남북). */
+const COLS = 49, ROWS = 31;
+const BOUNDS = { north: 37.3120, south: 37.2327, west: 126.9340, east: 127.0860 };
+const LON0 = BOUNDS.west, LAT0 = BOUNDS.north;
+const DLON = (BOUNDS.east - BOUNDS.west) / COLS;
+const DLAT = (BOUNDS.north - BOUNDS.south) / ROWS;
 
 const idx = (lon, lat) => ({ col: Math.floor((lon - LON0) / DLON), row: Math.floor((LAT0 - lat) / DLAT) });
 const tileCenter = (col, row) => ({ lng: LON0 + (col + 0.5) * DLON, lat: LAT0 - (row + 0.5) * DLAT });
@@ -362,17 +376,39 @@ function tilePolygon(col, row, inset){
   return [[x0+dx,y0-dy],[x0+DLON-dx,y0-dy],[x0+DLON-dx,y0-DLAT+dy],[x0+dx,y0-DLAT+dy],[x0+dx,y0-dy]];
 }
 
-/* 구역(동네) — 등급이 땅값과 수익 배율을 정한다 */
+/* 동네(구역) 16곳 — 2D 본판과 같은 중심 좌표·반경(circle). 가중 보로노이로
+   칸마다 가장 가까운 동네(중심거리÷반경)가 붙는다. 등급이 땅값·수익 배율을 정한다. */
 const DISTRICTS = [
-  { name:'인계동·시청',   grade:'A', lat:37.2636, lng:127.0323 },
-  { name:'매탄동',        grade:'B', lat:37.2540, lng:127.0450 },
-  { name:'광교중앙',      grade:'S', lat:37.2886, lng:127.0520 },
-  { name:'우만동·월드컵', grade:'B', lat:37.2850, lng:127.0360 },
-  { name:'영통·망포',     grade:'B', lat:37.2500, lng:127.0620 },
-  { name:'권선동·터미널', grade:'C', lat:37.2490, lng:127.0290 },
-  { name:'서수원·호매실', grade:'C', lat:37.2700, lng:127.0210 },
-  { name:'장안·파장',     grade:'C', lat:37.2890, lng:127.0250 },
+  { id:'station',    name:'수원역 코어',      grade:'S', lat:37.2650, lng:127.0001, circle:500, zone:2 },
+  { id:'gwanggyo',   name:'광교중앙 코어',    grade:'S', lat:37.2886, lng:127.0516, circle:540, zone:6 },
+  { id:'hwaseong',   name:'화성행궁·행궁동',   grade:'A', lat:37.2815, lng:127.0130, circle:470, zone:3 },
+  { id:'ingye',      name:'인계동·시청',      grade:'A', lat:37.2636, lng:127.0323, circle:560, zone:4 },
+  { id:'yeongtong',  name:'영통',             grade:'A', lat:37.2505, lng:127.0700, circle:520, zone:8 },
+  { id:'samsung',    name:'삼성 디지털시티',   grade:'A', lat:37.2545, lng:127.0505, circle:436, zone:7 },
+  { id:'gwanggyoho', name:'광교호수공원',      grade:'A', lat:37.2835, lng:127.0670, circle:520, zone:6 },
+  { id:'gwonseon',   name:'권선동·터미널',     grade:'B', lat:37.2495, lng:127.0310, circle:540, zone:5 },
+  { id:'seoryu',     name:'세류동·매산',       grade:'B', lat:37.2530, lng:127.0085, circle:500, zone:2 },
+  { id:'jeongja',    name:'정자동·만석공원',   grade:'B', lat:37.2875, lng:126.9875, circle:600, zone:1 },
+  { id:'mangpo',     name:'망포역·영통 동측',  grade:'B', lat:37.2470, lng:127.0590, circle:540, zone:8 },
+  { id:'jangan',     name:'파장동·장안구청',   grade:'B', lat:37.2950, lng:127.0170, circle:520, zone:0 },
+  { id:'seongdae',   name:'성균관대·율전동',   grade:'C', lat:37.2995, lng:126.9800, circle:600, zone:0 },
+  { id:'guun',       name:'구운동·서수원',     grade:'C', lat:37.2705, lng:126.9750, circle:540, zone:1 },
+  { id:'homaesil',   name:'호매실·금곡·당수',  grade:'B', lat:37.2640, lng:126.9500, circle:520, zone:1 },
+  { id:'gokbanjeong',name:'곡반정동',         grade:'C', lat:37.2410, lng:127.0290, circle:470, zone:5 },
 ];
+/* 권역 9곳 — 이웃한 동네를 묶은 큰 구역. 굵은 색 경계·면 색·라벨로 지도에 표시한다. */
+const ZONE_META = [
+  { name:'장안·북수원',   color:'#6366f1', deep:'#4338ca' },
+  { name:'서수원·호매실', color:'#0ea5e9', deep:'#0369a1' },
+  { name:'수원역·화서',   color:'#e11d48', deep:'#9f1239' },
+  { name:'화성행궁·팔달', color:'#c2410c', deep:'#9a3412' },
+  { name:'인계·시청',     color:'#7c3aed', deep:'#5b21b6' },
+  { name:'권선·곡반정',   color:'#059669', deep:'#065f46' },
+  { name:'광교',          color:'#0891b2', deep:'#155e75' },
+  { name:'매탄·삼성',     color:'#2563eb', deep:'#1e40af' },
+  { name:'영통·망포',     color:'#db2777', deep:'#9d174d' },
+];
+const ZONE_N = ZONE_META.length;
 const GRADE = {
   S: { base:2400000, income:1.8, label:'S' },
   A: { base:1200000, income:1.35, label:'A' },
@@ -413,47 +449,65 @@ const TAKEOVER_MULT = 1.35;
 const START_CASH = 5000000;
 const STARTER_PRICE = 450000;
 
-/* 전용 부지(건물이 이미 있는 랜드마크) · 사고팔 수 없는 칸 */
-const sam = idx(127.0516, 37.2568); sam.col -= 3; sam.row -= 3;
-const samSet = new Set();
-for(let r=0;r<6;r++) for(let c=0;c<6;c++) samSet.add(keyOf(sam.row+r, sam.col+c));
+/* 전용 부지(건물이 이미 있는 랜드마크) · 사고팔 수 없는 칸.
+   좌표는 2D 본판과 같은 실제 수원 좌표를 쓴다. */
+function siteBlock(lng, lat, w, h){
+  const c0 = idx(lng, lat);
+  const col0 = clamp(c0.col - Math.floor(w/2), 1, COLS - w - 1);
+  const row0 = clamp(c0.row - Math.floor(h/2), 1, ROWS - h - 1);
+  const keys = new Set();
+  for(let r=0;r<h;r++) for(let c=0;c<w;c++) keys.add(keyOf(row0+r, col0+c));
+  return { row0, col0, col: col0, row: row0, w, h, keys };
+}
+const sam = siteBlock(127.0508, 37.2556, 6, 6);   // 삼성 디지털시티 36칸
+const samSet = sam.keys;
+const apt = siteBlock(127.0318, 37.2537, 2, 3);   // 아파트대단지 6칸
+const aptSet = apt.keys;
+const bb  = siteBlock(127.036866, 37.2864742, 3, 3);   // 빅버드
+const bbSet = bb.keys;
+const chh = siteBlock(127.02864, 37.26345, 3, 3);      // 수원시청
+const chhSet = chh.keys;
 
-const apt = idx(127.0358, 37.2580);
-const aptSet = new Set();
-for(let r=0;r<3;r++) for(let c=0;c<2;c++) aptSet.add(keyOf(apt.row+r, apt.col+c));
-
-const exclSet = new Set();       // 빅버드 · 수원시청 자리 (사고팔 수 없는 땅)
-const bbSet = new Set(), chhSet = new Set();
-const bb = idx(127.0364, 37.2864);
-for(let r=-1;r<=1;r++) for(let c=-1;c<=1;c++){ const k = keyOf(bb.row+r, bb.col+c); bbSet.add(k); exclSet.add(k); }
-const chh = idx(127.0287, 37.2636);
-for(let r=-1;r<=1;r++) for(let c=-1;c<=1;c++){ const k = keyOf(chh.row+r, chh.col+c); chhSet.add(k); exclSet.add(k); }
+/* 모델 없이 부지만 잠그는 랜드마크 — 지도 라벨·부지 색으로 표시한다 */
+const EXCL_SITES = [
+  { key:'station',   name:'수원역',         emoji:'🚄', lng:127.00010,   lat:37.26590,   color:'#e11d48' },
+  { key:'hwaseong',  name:'화성행궁',       emoji:'🏯', lng:127.01380,   lat:37.28200,   color:'#c2410c' },
+  { key:'stadium',   name:'수원종합운동장', emoji:'🏟️', lng:127.0113456, lat:37.297749,  color:'#0ea5e9' },
+  { key:'starfield', name:'스타필드 수원',  emoji:'🛍️', lng:126.9912075, lat:37.2873665, color:'#7c3aed' },
+  { key:'ajou',      name:'아주대병원',     emoji:'🏥', lng:127.0462887, lat:37.2788738, color:'#059669' },
+  { key:'lake',      name:'광교호수공원',   emoji:'🌊', lng:127.06700,   lat:37.28300,   color:'#0891b2' },
+];
+for(const s of EXCL_SITES){
+  const blk = siteBlock(s.lng, s.lat, 3, 3);
+  s.row0 = blk.row0; s.col0 = blk.col0; s.keys = blk.keys;
+}
+const exclSet = new Set();       // 사고팔 수 없는 땅 (랜드마크 자리)
+for(const set of [bbSet, chhSet]) for(const k of set) exclSet.add(k);
+for(const s of EXCL_SITES) for(const k of s.keys) exclSet.add(k);
 
 /* 랜드마크 — 부지는 매입 대상이 아니고, 바로 옆 칸은 수익 ×2 */
 const LANDMARKS = [
-  { name:'삼성 디지털시티', short:'삼성', keys: samSet },
+  { name:'삼성 디지털시티', keys: samSet },
   { name:'빅버드', keys: bbSet },
   { name:'수원시청', keys: chhSet },
   { name:'아파트대단지', keys: aptSet },
+  ...EXCL_SITES.map(s => ({ name: s.name, keys: s.keys })),
 ];
 const lmOf = new Map();          // 칸키 → 랜드마크 이름 (인접 칸만)
 const LM_MULT = 2;
 
-const HOT_POINTS = [{ lng:127.0448, lat:37.2712 }, { lng:127.0322, lat:37.2728 }];
-
-/* 초기 경쟁 구역 배치 (승인 시안의 존 배치를 그대로 사용) */
-const ZONES = [
-  {c:6,  r:12, o:'rival',  rad:3.4},
-  {c:8,  r:10, o:'shield', rad:2.6},
-  {c:11, r:9,  o:'rival',  rad:3.0},
-  {c:14, r:6,  o:'rival',  rad:2.8},
-  {c:16, r:11, o:'rival',  rad:3.2},
-  {c:17, r:14, o:'shield', rad:2.6},
-  {c:4,  r:9,  o:'rival',  rad:2.2},
-  {c:9,  r:15, o:'shield', rad:2.4},
-  {c:13, r:13, o:'rival',  rad:2.2},
-  {c:19, r:8,  o:'shield', rad:2.2},
+/* 핫스팟 — 권역별로 하나씩 두어 넓은 지도에서도 찾을 곳이 있다 */
+const HOT_POINTS = [
+  { lng:127.0322, lat:37.2728 },   // 인계·시청
+  { lng:127.0620, lat:37.2506 },   // 영통·망포
+  { lng:127.0520, lat:37.2886 },   // 광교
+  { lng:127.0001, lat:37.2659 },   // 수원역·화서
 ];
+
+/* AI 경쟁자 9명 — 권역마다 한 명씩. 자기 권역 동네 중심에서 가까울수록 땅이 촘촘하다. */
+const AI_NAMES = ['장안구 살림꾼','호매실 청년','수원역 큰손','행궁동 카페주','인계동 빌딩주',
+                  '권선동 구두쇠','광교 부동산왕','매탄동 유망주','영통 아파트왕'];
+const ZONE_AI = ZONE_META.map((z, i) => ({ pid:'ai_' + i, name: AI_NAMES[i] }));
 
 /* =========================================================================
    2. 게임 상태
@@ -474,43 +528,55 @@ const S = {
   centered: false,
 };
 const hotSet = new Set();
+/* 칸마다 붙는 동네·권역 — 전용 부지(랜드마크) 칸도 값이 있다(경계선이 구멍 나지 않게) */
+const CELL_DIST = new Int8Array(COLS * ROWS).fill(-1);
+const CELL_ZONE = new Int8Array(COLS * ROWS).fill(-1);
 
 buildWorld();   // 인스턴스 슬롯 수를 잡기 전에 칸을 먼저 만든다
 
+/* 칸 → 동네: 중심까지의 거리를 반경으로 나눈 값이 가장 작은 동네 (2D 본판과 같은 방식) */
 function nearestDistrict(lat, lng){
   let bi = 0, bd = Infinity;
   for(let i=0;i<DISTRICTS.length;i++){
     const d = DISTRICTS[i];
     const dy = (lat - d.lat) * 111000;
     const dx = (lng - d.lng) * 111000 * Math.cos(lat * Math.PI / 180);
-    const v = Math.hypot(dx, dy);
+    const v = Math.hypot(dx, dy) / (d.circle || 500);
     if(v < bd){ bd = v; bi = i; }
   }
   return bi;
+}
+function distRatio(lat, lng, d){
+  const dy = (lat - d.lat) * 111000;
+  const dx = (lng - d.lng) * 111000 * Math.cos(lat * Math.PI / 180);
+  return Math.hypot(dx, dy) / (d.circle || 500);
 }
 
 function buildWorld(){
   let i = 0;
   for(let row=0; row<ROWS; row++){
     for(let col=0; col<COLS; col++){
-      const k = keyOf(row, col);
-      if(samSet.has(k) || aptSet.has(k) || exclSet.has(k)) continue;
       const center = tileCenter(col, row);
       const d = nearestDistrict(center.lat, center.lng);
+      CELL_DIST[row*COLS + col] = d;
+      CELL_ZONE[row*COLS + col] = DISTRICTS[d].zone;
+      const k = keyOf(row, col);
+      if(samSet.has(k) || aptSet.has(k) || exclSet.has(k)) continue;
       const grade = DISTRICTS[d].grade;
+      const z = DISTRICTS[d].zone;
       const jitter = 0.9 + hash(col, row, 61) * 0.2;
       const price = Math.round(GRADE[grade].base * jitter / 10000) * 10000;
 
       /* 처음에는 모두 빈 땅 — 소유권은 실시간 세계(/suwon_world_test/tiles)가 정한다.
          혼자 플레이로 떨어질 때만 soloWorld()가 경쟁 땅을 깔아 준다. */
-      const lt = { k, r:row, c:col, i:i++, d, grade, price,
+      const lt = { k, r:row, c:col, i:i++, d, z, grade, price,
                    owner:null, ownerName:'', lvl:0, protectedUntil:0, updatedAt:0,
-                   nv: hash(col, row, 107), grow: 1, parts: null, slot: 0, _cls: null };
+                   nv: hash(col, row, 107), grow: 1, parts: null, slot: 0, bslot: -1, _cls: null };
       S.tiles.set(k, lt);
       S.tileArr.push(lt);
     }
   }
-  S.tileArr.forEach((t, n) => { t.slot = n; });
+  S.tileArr.forEach((t, n) => { t.slot = n; t.bslot = -1; });
 
   // 핫스팟 칸
   for(const hp of HOT_POINTS){
@@ -538,13 +604,13 @@ function buildWorld(){
    실시간 세계에서는 소유권·현금의 기준이 서버이고, 이 저장은 즉시 그리기·
    연결이 끊겼을 때를 위한 백업이다.
    ========================================================================= */
-const SAVE_KEY = 'suwon3d-playable-v3';
+const SAVE_KEY = 'suwon3d-playable-v4';
 let saveAt = 0;
 function saveGame(){
   try{
     const mine = [];
     for(const t of S.tiles.values()) if(t.owner === MY.id) mine.push({ k:t.k, lvl:t.lvl });
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v:3, pid:MY.id, name:MY.name, cash:Math.round(S.cash), ts:Date.now(), mine }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v:4, pid:MY.id, name:MY.name, cash:Math.round(S.cash), ts:Date.now(), mine }));
   }catch(e){ /* 저장 실패는 게임을 멈추지 않는다 */ }
 }
 function loadGame(){
@@ -566,36 +632,29 @@ function loadGame(){
    3-b. 혼자 플레이(연결 실패)용 경쟁 땅 배치
    실시간 세계에서는 서버(/suwon_world_test/tiles)가 소유권을 정한다.
    ========================================================================= */
-const AI_NAMES = ['인계동 빌딩주','매탄동 유망주','광교 부동산왕','우만동 직장인','영통 아파트왕',
-                  '권선동 구두쇠','호매실 청년','장안구 살림꾼','수원FC 팬','화서역 투자자'];
+/* (AI 이름은 위 ZONE_AI 옆 AI_NAMES 로 옮겼다) */
 function soloWorld(now){
   const players = {};
-  for(let i=0;i<ZONES.length;i++){
+  for(let i=0;i<ZONE_N;i++){
     players['ai_' + i] = { name: AI_NAMES[i % AI_NAMES.length], ai:true, cash: 6000000 + i*800000,
                            tileCount:0, incomePerSec:0, lastActiveAt: now };
   }
   for(const t of S.tileArr){
     t.owner = null; t.ownerName = ''; t.lvl = 0; t.protectedUntil = 0; t.updatedAt = 0;
     t.parts = null; t._cls = null;
-    let bi = -1, bd = 99;
-    for(let i=0;i<ZONES.length;i++){
-      const z = ZONES[i];
-      const dd = Math.hypot((t.c - z.c) * 0.9, t.r - z.r);
-      if(dd < bd){ bd = dd; bi = i; }
-    }
-    if(bi < 0) continue;
-    const z = ZONES[bi];
-    const edge = 1 - bd / (z.rad + 0.001);
-    const p = 0.30 + 0.60 * clamp(edge, 0, 1);
+    const d = DISTRICTS[t.d];
+    const c = tileCenter(t.c, t.r);
+    const r = clamp(distRatio(c.lat, c.lng, d), 0, 1);
+    const p = 0.44 - 0.36 * r;
     let own = null;
-    if(hash(t.c, t.r, 7) < p) own = 'ai_' + bi;
-    else if(hash(t.c, t.r, 11) < 0.12) own = hash(t.c, t.r, 23) < 0.5 ? ('ai_' + bi) : ('ai_' + ((bi + 3) % ZONES.length));
+    if(hash(t.c, t.r, 7) < p) own = 'ai_' + t.z;
+    else if(hash(t.c, t.r, 11) < 0.05) own = hash(t.c, t.r, 23) < 0.5 ? ('ai_' + t.z) : ('ai_' + ((t.z + 4) % ZONE_N));
     if(!own) continue;
     const lvHash = hash(t.c, t.r, 33);
     t.owner = own;
     t.ownerName = players[own].name;
     t.lvl = lvHash < 0.42 ? 1 : (lvHash < 0.80 ? 2 : 3);
-    t.protectedUntil = z.o === 'shield' ? now + 10*60*1000 : 0;
+    t.protectedUntil = hash(t.c, t.r, 29) < 0.16 ? now + PROT_MS : 0;
     t._cls = ownCls(t);
   }
   /* 저장해 둔 내 땅 되살리기 */
@@ -701,10 +760,13 @@ function recalc(silent){
 const map = new maplibregl.Map({
   container: 'map',
   style: 'https://tiles.openfreemap.org/styles/liberty',
-  center: ORIGIN,
-  zoom: num('zoom', 14.2),
-  pitch: num('pitch', 54),
-  bearing: num('bearing', -20),
+  center: START,
+  zoom: num('zoom', 12.2),
+  pitch: num('pitch', 52),
+  bearing: num('bearing', -18),
+  minZoom: num('minzoom', 10.2),
+  maxZoom: num('maxzoom', 17.8),
+  maxBounds: [[126.80, 37.12], [127.22, 37.42]],
   attributionControl: false,
   antialias: true,
   fadeDuration: 0,
@@ -736,10 +798,11 @@ const DEF_BEARING = map.getBearing(), DEF_PITCH = map.getPitch();
 }
 
 /* =========================================================================
-   5-b. 미니맵 — 22×17 축소판. 지금 보는 곳을 표시하고, 누르면 그 자리로 이동
+   5-b. 미니맵 — 수원 전역 49×31 축소판. 권역 경계·내 땅·랜드마크를 보여 주고,
+   누르면 그 자리로 이동한다.
    ========================================================================= */
 const MM = (function(){
-  const PAD = 4, CELL = 4.5;
+  const PAD = 4, CELL = 3.0;
   const W = Math.round(PAD * 2 + COLS * CELL), H = Math.round(PAD * 2 + ROWS * CELL);
   const cv = $('#minimap');
   const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
@@ -749,13 +812,14 @@ const MM = (function(){
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const COL = { me:'#2f7ff6', rival:'#ff7f2a', shield:'#12b981' };
-  const EMPTY = 'rgba(255,255,255,.07)';
+  const EMPTY = 'rgba(255,255,255,.08)';
   const BASE = 'rgba(8,14,28,.66)';
-  const SITE_FILL = 'rgba(255,214,102,.18)', SITE_EDGE = 'rgba(255,214,102,.42)';
+  const SITE_FILL = 'rgba(255,214,102,.22)', SITE_EDGE = 'rgba(255,214,102,.48)';
   const xOf = (c) => PAD + c * CELL, yOf = (r) => PAD + r * CELL;
 
   /* 랜드마크·전용 부지 — 칸 목록을 옅은 금색 블록 하나로 */
-  const SITES = [samSet, bbSet, chhSet, aptSet].map((keys) => {
+  const SITE_KEYS = [samSet, bbSet, chhSet, aptSet, ...EXCL_SITES.map(s => s.keys)];
+  const SITES = SITE_KEYS.map((keys) => {
     let c0 = 99, c1 = -1, r0 = 99, r1 = -1;
     for(const k of keys){
       const [r, c] = k.split(',').map(Number);
@@ -764,6 +828,46 @@ const MM = (function(){
     }
     return { c0, c1, r0, r1 };
   });
+
+  /* 배경 — 빈 칸 판·권역 경계·부지는 바뀌지 않으니 한 번만 그려 두고 매 프레임 붙인다 */
+  const bg = document.createElement('canvas');
+  bg.width = Math.round(W * dpr); bg.height = Math.round(H * dpr);
+  {
+    const b = bg.getContext('2d');
+    b.setTransform(dpr, 0, 0, dpr, 0, 0);
+    b.fillStyle = BASE; b.fillRect(0, 0, W, H);
+    /* 권역 면 — 권역 색을 아주 옅게 */
+    for(let z=0;z<ZONE_N;z++){
+      b.globalAlpha = 0.16; b.fillStyle = ZONE_META[z].color;
+      for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+        if(CELL_ZONE[r*COLS + c] !== z) continue;
+        b.fillRect(xOf(c), yOf(r), CELL, CELL);
+      }
+    }
+    b.globalAlpha = 1;
+    /* 빈 칸 격자 */
+    b.fillStyle = EMPTY;
+    for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++) b.fillRect(xOf(c) + 0.3, yOf(r) + 0.3, CELL - 0.6, CELL - 0.6);
+    /* 권역 경계 — 얇은 색선 */
+    const segs = borderSegments('zone');
+    for(const [z, list] of segs){
+      b.strokeStyle = ZONE_META[z].color; b.lineWidth = 1.1; b.globalAlpha = 0.95;
+      b.beginPath();
+      for(const [[x0,y0],[x1,y1]] of list){
+        b.moveTo(xOf((x0 - LON0) / DLON), yOf((LAT0 - y0) / DLAT));
+        b.lineTo(xOf((x1 - LON0) / DLON), yOf((LAT0 - y1) / DLAT));
+      }
+      b.stroke();
+    }
+    b.globalAlpha = 1;
+    /* 전용 부지 · 랜드마크 */
+    for(const s of SITES){
+      const x = xOf(s.c0) + 0.3, y = yOf(s.r0) + 0.3;
+      const w = (s.c1 - s.c0 + 1) * CELL - 0.6, h = (s.r1 - s.r0 + 1) * CELL - 0.6;
+      b.fillStyle = SITE_FILL; b.fillRect(x, y, w, h);
+      b.strokeStyle = SITE_EDGE; b.lineWidth = 0.9; b.strokeRect(x + 0.4, y + 0.4, w - 0.8, h - 0.8);
+    }
+  }
 
   /* 지금 화면이 땅 위에서 덮는 영역 — 화면 네 귀퉁이를 지면으로 내린 점.
      시트에 가려진 아래쪽은 빼고, 실제로 보이는 부분만 잡는다. */
@@ -812,31 +916,26 @@ const MM = (function(){
   let pulse = null;          // 방금 누른 자리 (짧게 번진다)
   function draw(now){
     g.clearRect(0, 0, W, H);
-    g.fillStyle = BASE; g.fillRect(0, 0, W, H);
+    g.setTransform(1,0,0,1,0,0);
+    g.drawImage(bg, 0, 0);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    /* 칸 — 지도와 같은 색 */
+    /* 땅이 있는 칸만 색을 덮어쓴다 (빈 칸은 배경에 이미 깔려 있다) */
+    g.globalAlpha = 0.96;
     for(const t of S.tileArr){
       const cls = ownCls(t);
-      if(cls){ g.globalAlpha = 0.94; g.fillStyle = COL[cls]; }
-      else { g.globalAlpha = 1; g.fillStyle = EMPTY; }
-      g.fillRect(xOf(t.c) + 0.4, yOf(t.r) + 0.4, CELL - 0.8, CELL - 0.8);
+      if(!cls) continue;
+      g.fillStyle = COL[cls];
+      g.fillRect(xOf(t.c) + 0.3, yOf(t.r) + 0.3, CELL - 0.6, CELL - 0.6);
     }
     g.globalAlpha = 1;
-
-    /* 전용 부지 · 랜드마크 */
-    for(const s of SITES){
-      const x = xOf(s.c0) + 0.4, y = yOf(s.r0) + 0.4;
-      const w = (s.c1 - s.c0 + 1) * CELL - 0.8, h = (s.r1 - s.r0 + 1) * CELL - 0.8;
-      g.fillStyle = SITE_FILL; g.fillRect(x, y, w, h);
-      g.strokeStyle = SITE_EDGE; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-    }
 
     /* 핫스팟 */
     for(const hp of HOT_POINTS){
       const c = (hp.lng - LON0) / DLON, r = (LAT0 - hp.lat) / DLAT;
-      g.beginPath(); g.arc(xOf(c), yOf(r), 2.1, 0, Math.PI * 2);
+      g.beginPath(); g.arc(xOf(c), yOf(r), 1.9, 0, Math.PI * 2);
       g.fillStyle = 'rgba(255,186,40,.92)'; g.fill();
-      g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 0.8; g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 0.7; g.stroke();
     }
 
     /* 지금 보는 영역 */
@@ -847,7 +946,7 @@ const MM = (function(){
         g.beginPath();
         cp.forEach(([c, r], i) => { const X = xOf(c), Y = yOf(r); if(i) g.lineTo(X, Y); else g.moveTo(X, Y); });
         g.closePath();
-        g.strokeStyle = 'rgba(255,214,120,.55)'; g.lineWidth = 1.1; g.stroke();
+        g.strokeStyle = 'rgba(255,214,120,.62)'; g.lineWidth = 1.1; g.stroke();
       }
     }
 
@@ -855,9 +954,9 @@ const MM = (function(){
     const ctr = map.getCenter();
     const cc = clamp((ctr.lng - LON0) / DLON, 0, COLS), rr = clamp((LAT0 - ctr.lat) / DLAT, 0, ROWS);
     const X = xOf(cc), Y = yOf(rr);
-    g.beginPath(); g.arc(X, Y, 4.4, 0, Math.PI * 2); g.fillStyle = 'rgba(255,210,90,.28)'; g.fill();
-    g.beginPath(); g.arc(X, Y, 2.5, 0, Math.PI * 2); g.fillStyle = '#ffd25a'; g.fill();
-    g.beginPath(); g.arc(X, Y, 1.05, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
+    g.beginPath(); g.arc(X, Y, 4.2, 0, Math.PI * 2); g.fillStyle = 'rgba(255,210,90,.28)'; g.fill();
+    g.beginPath(); g.arc(X, Y, 2.4, 0, Math.PI * 2); g.fillStyle = '#ffd25a'; g.fill();
+    g.beginPath(); g.arc(X, Y, 1.0, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
 
     /* 누른 자리 */
     if(pulse){
@@ -898,6 +997,8 @@ const MM = (function(){
     const sr = sh.getBoundingClientRect(), br = cv.getBoundingClientRect();
     const covered = !sh.classList.contains('hidden') && sr.height > 0 && sr.top < br.bottom + 6 && sr.left < br.right && sr.right > br.left;
     if(covered !== cv.classList.contains('hide')) cv.classList.toggle('hide', covered);
+    const zc = document.getElementById('zoneChip');
+    if(zc) zc.classList.toggle('hide', covered);
   }
 
   window.__minimap = { el:cv, draw, jumpAt, keepClear, size:{ W, H, PAD, CELL }, viewPoly };
@@ -907,6 +1008,29 @@ let mmDirty = true, mmAt = 0;
 map.on('move', () => { mmDirty = true; });
 map.on('rotate', () => { mmDirty = true; });
 map.on('pitch', () => { mmDirty = true; });
+
+/* 지금 보고 있는 권역 — 지도 중심 칸의 권역을 HUD 칩에 띄운다 */
+let zoneAt = -2;
+function zoneOfLngLat(lng, lat){
+  const c = Math.floor((lng - LON0) / DLON), r = Math.floor((LAT0 - lat) / DLAT);
+  if(!(r >= 0 && r < ROWS && c >= 0 && c < COLS)) return -1;
+  return CELL_ZONE[r*COLS + c];
+}
+function syncZoneChip(){
+  const ctr = map.getCenter();
+  const z = zoneOfLngLat(ctr.lng, ctr.lat);
+  if(z === zoneAt) return;
+  zoneAt = z;
+  const el = $('#zoneChip');
+  if(!el) return;
+  if(z < 0){ el.style.display = 'none'; return; }
+  el.style.display = '';
+  el.querySelector('i').style.background = ZONE_META[z].color;
+  el.querySelector('b').textContent = ZONE_META[z].name;
+}
+map.on('move', () => { syncZoneChip(); syncLandmarkLabels(); });
+map.on('zoom', syncLandmarkLabels);
+map.on('load', syncZoneChip);
 
 /* =========================================================================
    6. Three.js 씬
@@ -1161,7 +1285,7 @@ const aptSite = { lng: aptLon0 + DLON*1.0, lat: aptLat0 - DLAT*1.5 };
 
 /* ---------- 빅버드 ---------- */
 {
-  const b = LL(127.0364, 37.2864, 0);
+  const b = LL(LON0 + (bb.col+1.5)*DLON, LAT0 - (bb.row+1.5)*DLAT, 0);
   const gm = new THREE.Matrix4().makeTranslation(b.x, 0, b.z);
   const ry = -0.35;
   pushGeo(S_solid, CYL, at(gm, 0, 5, 0, 0).multiply(mat4(0,0,0,0, 340, 10, 268)), 0xdfe8f4);
@@ -1212,7 +1336,7 @@ const aptSite = { lng: aptLon0 + DLON*1.0, lat: aptLat0 - DLAT*1.5 };
 
 /* ---------- 수원시청 ---------- */
 {
-  const b = LL(127.0287, 37.2636, 0);
+  const b = LL(LON0 + (chh.col+1.5)*DLON, LAT0 - (chh.row+1.5)*DLAT, 0);
   const gm = new THREE.Matrix4().makeTranslation(b.x, 0, b.z);
   const ry = 0.05;
   box(gm, 0, 2.5, 0, 430, 5, 320, 0xf2f6f4, ry);
@@ -1261,6 +1385,53 @@ const aptSite = { lng: aptLon0 + DLON*1.0, lat: aptLat0 - DLAT*1.5 };
   for(let i=0;i<7;i++) treeAt(gm, -150 + i*50, 470, 0.95 + (i%2)*0.15);
 }
 
+/* ---------- 전용 부지 6곳 — 지도 위에 실제 랜드마크 자리를 잡아 준다 ----------
+   수원역·화성행궁·종합운동장·스타필드·아주대병원·광교호수공원. 3×3칸 부지 안에
+   낮은 기단과 몇 개의 매스로 실루엣만 잡는다(모델을 따로 만들지 않고 box 로). */
+for(const s of EXCL_SITES){
+  const lng = LON0 + (s.col0 + 1.5)*DLON, lat = LAT0 - (s.row0 + 1.5)*DLAT;
+  const p = LL(lng, lat, 0);
+  const gm = new THREE.Matrix4().makeTranslation(p.x, 0, p.z);
+  const h0 = hash(s.row0, s.col0, 71), h1 = hash(s.row0, s.col0, 72), h2 = hash(s.row0, s.col0, 73);
+  const c = new THREE.Color(s.color);
+  const base = c.clone().lerp(new THREE.Color(0xe8eef8), 0.86).getHex();
+  box(gm, 0, 1.6, 0, 690, 3.2, 690, base, 0);
+  box(gm, 0, 3.4, 0, 630, 1.6, 630, 0xf2f6fd, 0);
+  if(s.key === 'lake'){
+    /* 호수 — 납작하게 물빛 */
+    box(gm, 0, 3.0, 0, 560, 1.2, 470, 0x7cc6e8, 0);
+    box(gm, 0, 3.6, 0, 420, 0.8, 340, 0xa8ddf2, 0);
+    for(let i=0;i<5;i++) treeAt(gm, -240 + i*120, 250, 0.95 + (i%2)*0.2);
+  } else if(s.key === 'stadium'){
+    pushGeo(S_solid, CYL, at(gm, 0, 6, 0, 0).multiply(mat4(0,0,0,0, 600, 12, 520)), 0xe6eefb);
+    pushGeo(S_solid, CYL, at(gm, 0, 30, 0, 0).multiply(mat4(0,0,0,0, 500, 46, 420)), 0xf4f8fe);
+    pushGeo(S_solid, CYL, at(gm, 0, 54, 0, 0).multiply(mat4(0,0,0,0, 330, 8, 260)), 0x57b96e);
+  } else if(s.key === 'hwaseong'){
+    /* 행궁 — 낮은 전각 몇 채 + 성곽 담장 */
+    for(let i=0;i<3;i++){
+      const ox = -190 + i*190, hh = 46 + i*10;
+      box(gm, ox, 3 + hh/2, 20, 170, hh, 120, 0xf7f2e6, 0);
+      pyramid(gm, ox, 3 + hh + 16, 20, 190, 34, 140, 0x8d5a3b, 0);
+    }
+    box(gm, 0, 3 + 13, -280, 640, 26, 18, 0xd9cbb4, 0);
+    box(gm, 0, 3 + 13, 280, 640, 26, 18, 0xd9cbb4, 0);
+  } else if(s.key === 'starfield'){
+    box(gm, 0, 3 + 34, 0, 520, 68, 420, 0xf6f8fc, 0);
+    box(gm, 0, 3 + 71, 0, 540, 8, 440, 0x7c3aed, 0);
+    box(gm, 0, 3 + 79, 0, 300, 10, 240, 0xc4b5fd, 0);
+  } else if(s.key === 'station'){
+    box(gm, 0, 3 + 30, 0, 560, 60, 330, 0xf1f5fb, 0);
+    box(gm, 0, 3 + 61, 0, 520, 6, 300, 0xe11d48, 0);
+    box(gm, 0, 3 + 6, -230, 620, 12, 90, 0xcfd8e6, 0);   // 승강장
+  } else {
+    /* 아주대병원 — 흰 타워 두 동 */
+    box(gm, -110, 3 + 60, 0, 220, 120, 260, 0xf8fbfe, 0);
+    box(gm, 130, 3 + 44, 40, 200, 88, 200, 0xf2f7fc, 0);
+    box(gm, -110, 3 + 121, 0, 230, 6, 270, 0x0f9d6b, 0);
+  }
+  shadowBox(gm, 0, 0, 660, 660, 60, 0);
+}
+
 /* ---------- 병합 메시 ---------- */
 function makeMerged(store, material){
   if(!store.pos.length) return null;
@@ -1307,7 +1478,12 @@ const N_WALLS = [0xf8f5ee, 0xefeae1, 0xf3f0e8];
 
 const K = { solid:18, wall:6, glass:9, gold:10, goldc:6, roof:4, leaf:4, pole:4, neon:36, halo:4, beam:3 };
 const KINDS = ['solid','wall','glass','gold','goldc','roof','leaf','pole','neon','halo','beam'];
+/* 건물은 칸마다 고정 슬롯을 잡지 않는다 — 수원 전역 1,400여 칸 전부에 18×N 인스턴스를
+   깔면 iPhone GPU가 감당 못 한다. 건물이 있는 칸만 슬롯을 빌려 쓰고(BSLOT_MAX),
+   빈 칸은 슬롯을 돌려준다. draw call은 여전히 재질 종류 수(11개)로 고정된다. */
+const BSLOT_MAX = 520;
 const N = S.tileArr.length;
+const DECO_NV = 0.16;             // 빈 땅에 주인 없는 건물을 두는 비율
 
 const instMatSolid = new THREE.MeshStandardMaterial({ roughness:0.95, metalness:0, flatShading:true, side:THREE.DoubleSide });
 const instMatWall  = new THREE.MeshStandardMaterial({ roughness:0.72, metalness:0, map:winTex, side:THREE.DoubleSide });
@@ -1320,7 +1496,7 @@ const instMatHalo  = new THREE.MeshBasicMaterial({ side:THREE.DoubleSide, transp
 const instMatBeam  = new THREE.MeshBasicMaterial({ side:THREE.DoubleSide, transparent:true, opacity:0.42, depthWrite:false, blending:THREE.AdditiveBlending });
 
 function makeInst(geo, mat, per, name){
-  const m = new THREE.InstancedMesh(geo, mat, Math.max(1, N*per));
+  const m = new THREE.InstancedMesh(geo, mat, Math.max(1, BSLOT_MAX*per));
   m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   m.frustumCulled = false;
   m.userData.K = per;
@@ -1840,7 +2016,7 @@ function partsFor(t){
 
   /* 빈 땅: 절반 남짓은 주인 없는 건물, 나머지는 공터 */
   if(!own){
-    if(t.nv < 0.30) return P;
+    if(t.nv >= DECO_NV) return P;
     const roof = pick(N_ROOFS, r2), wall = pick(N_WALLS, r1);
     const w = 96 + r1*34, d = 92 + r2*32;
     const ox = (r2-0.5)*18, oz = (r3-0.5)*18;
@@ -1900,18 +2076,60 @@ function writeInst(mesh, parts, base, g){
 
 const easeOutBack = (x) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x-1, 3) + c1 * Math.pow(x-1, 2); };
 
+/* ---------- 건물 슬롯 풀 ---------- */
+const SLOT = { free: [], next: 0 };
+function hasParts(P){
+  for(const k of KINDS) if(P[k] && P[k].length) return true;
+  return false;
+}
+function slotTake(t){
+  if(t.bslot >= 0) return t.bslot;
+  let s = SLOT.free.pop();
+  if(s === undefined) s = SLOT.next < BSLOT_MAX ? SLOT.next++ : -1;
+  if(s < 0) return -1;
+  t.bslot = s;
+  return s;
+}
+function slotDrop(t){
+  if(t.bslot < 0) return;
+  const s = t.bslot;
+  t.bslot = -1;
+  SLOT.free.push(s);
+  for(const k of KINDS){
+    const mesh = INST[k], per = K[k];
+    for(let j=0;j<per;j++) mesh.setMatrixAt(s*per + j, _zeroM);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+function slotReset(){
+  SLOT.free.length = 0; SLOT.next = 0;
+  for(const t of S.tileArr) t.bslot = -1;
+  for(const k of KINDS){
+    const mesh = INST[k];
+    for(let i=0;i<mesh.count;i++) mesh.setMatrixAt(i, _zeroM);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
 function writeTile(t){
   if(!t.parts) t.parts = partsFor(t);
+  if(!hasParts(t.parts)){ slotDrop(t); return; }
+  const s = slotTake(t);
+  if(s < 0) return;                                  // 슬롯이 모자라면 건물 없이(안전장치)
   const g = t.grow >= 1 ? 1 : Math.max(0.02, easeOutBack(clamp(t.grow, 0, 1)));
-  for(const k of KINDS) writeInst(INST[k], t.parts[k], t.slot * K[k], g);
+  for(const k of KINDS) writeInst(INST[k], t.parts[k], s * K[k], g);
   for(const k of KINDS){
     INST[k].instanceMatrix.needsUpdate = true;
     if(INST[k].instanceColor) INST[k].instanceColor.needsUpdate = true;
   }
 }
 
+/* 전체 다시 쓰기 — 내 땅·경쟁 땅을 먼저 슬롯에 앉히고, 남는 자리에 빈 땅 장식 건물 */
 function rebuildTiles(){
-  for(const t of S.tileArr){ t.parts = null; writeTile(t); }
+  slotReset();
+  for(const t of S.tileArr) t.parts = null;
+  for(const t of S.tileArr){ if(t.owner){ t.parts = partsFor(t); writeTile(t); } }
+  for(const t of S.tileArr){ if(!t.owner) writeTile(t); }
   rebuildShadows();
   dirtyFloors = true;
 }
@@ -1925,7 +2143,7 @@ function rebuildOne(t){
 function rebuildShadows(){
   const m = new THREE.Matrix4(), rx = new THREE.Matrix4().makeRotationX(-Math.PI/2), sc = new THREE.Matrix4();
   for(const t of S.tileArr){
-    const hasB = (t.owner && t.lvl > 0) || (!t.owner && t.nv >= 0.30 && t.grow >= 0.4);
+    const hasB = (t.owner && t.lvl > 0) || (!t.owner && t.nv < DECO_NV && t.grow >= 0.4 && t.bslot >= 0);
     if(!hasB){ instShadow.setMatrixAt(t.slot, _zeroM); continue; }
     const c = tileCenter(t.c, t.r);
     const p = LL(c.lng, c.lat, 0);
@@ -1939,46 +2157,166 @@ function rebuildShadows(){
 }
 
 /* =========================================================================
-   8. 바닥 · 선택 라인 (GeoJSON)
+   8. 바닥 · 구역/칸 표시 (GeoJSON)
+   정적(권역 면·권역 경계·동네 경계·칸 격자·라벨)은 지도가 뜰 때 한 번만 깔고,
+   소유권 색(빈 땅·내 땅·경쟁·보호)만 매입·인수 때 다시 쓴다 → 폰에서 가볍다.
    ========================================================================= */
 let dirtyFloors = true;
 const CLS_COLOR = {
-  empty: { fill:'#efe9db', edge:'#c9c1ae', op:0.42, lop:0.45 },
-  me:    { fill:'#2f7ff6', edge:'#ffffff', op:0.78, lop:0.55 },
-  rival: { fill:'#ff7f2a', edge:'#fff3e8', op:0.74, lop:0.5 },
-  shield:{ fill:'#12b981', edge:'#eafff5', op:0.74, lop:0.5 },
+  empty: { fill:'#f4efe0', op:0.30 },
+  me:    { fill:'#2f7ff6', op:0.80 },
+  rival: { fill:'#ff7f2a', op:0.76 },
+  shield:{ fill:'#12b981', op:0.76 },
 };
+const CELL_INSET = 0.06;          // 칸 안쪽 여백 — 격자선과 칸 면이 겹치지 않게
 
-function floorFeatures(){
-  const fills = [], lines = [];
+const cellRing = (col, row, inset) => tilePolygon(col, row, inset === undefined ? CELL_INSET : inset);
+function inBoard(r, c){ return r >= 0 && r < ROWS && c >= 0 && c < COLS; }
+/* 전용 부지(3×3) 바닥 링 */
+function sitePolyOf(s){
+  const x0 = LON0 + s.col0*DLON, y0 = LAT0 - s.row0*DLAT;
+  const x1 = x0 + s.w*DLON, y1 = y0 - s.h*DLAT;
+  const dx = DLON*0.08, dy = DLAT*0.08;
+  return [[x0+dx, y0-dy],[x1-dx, y0-dy],[x1-dx, y1+dy],[x0+dx, y1+dy],[x0+dx, y0-dy]];
+}
+
+/* 칸 → 권역/동네 경계선. 이웃 칸의 값이 다를 때만 그 변을 모은다.
+   동네 경계는 같은 권역 안에서만 긋고(권역 경계가 바깥을 맡는다) 라벨은 따로 붙인다. */
+function borderSegments(kind){
+  const out = new Map();          // 그룹 → [ [[x,y],[x,y]], ... ]
+  const arr = kind === 'zone' ? CELL_ZONE : CELL_DIST;
+  const grp = (r, c) => inBoard(r, c) ? arr[r*COLS + c] : -1;
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+    const g = arr[r*COLS + c];
+    if(g < 0) continue;
+    const x0 = LON0 + c*DLON, y0 = LAT0 - r*DLAT;
+    const x1 = x0 + DLON, y1 = y0 - DLAT;
+    const sides = [
+      [r-1, c, [[x0,y0],[x1,y0]]],
+      [r+1, c, [[x0,y1],[x1,y1]]],
+      [r, c-1, [[x0,y0],[x0,y1]]],
+      [r, c+1, [[x1,y0],[x1,y1]]],
+    ];
+    for(const [rr, cc, seg] of sides){
+      const ng = grp(rr, cc);
+      if(ng === g) continue;
+      if(kind === 'district'){
+        if(ng < 0 || CELL_ZONE[rr*COLS + cc] !== CELL_ZONE[r*COLS + c]) continue;   // 권역 경계가 맡는다
+      }
+      if(!out.has(g)) out.set(g, []);
+      out.get(g).push(seg);
+    }
+  }
+  return out;
+}
+
+/* 권역 면 — 권역 색을 아주 옅게 갈아 칠한다 (칸 하나 = 사각 링 하나) */
+function zoneFillFeatures(){
+  const feats = [];
+  for(let z=0;z<ZONE_N;z++){
+    const polys = [];
+    for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+      if(CELL_ZONE[r*COLS + c] !== z) continue;
+      polys.push([cellRing(c, r, 0)]);
+    }
+    if(!polys.length) continue;
+    feats.push({ type:'Feature', properties:{ color: ZONE_META[z].color, op: 0.085 },
+      geometry:{ type:'MultiPolygon', coordinates: polys } });
+  }
+  return { type:'FeatureCollection', features: feats };
+}
+function zoneBorderFeatures(){
+  const segs = borderSegments('zone');
+  const feats = [];
+  for(let z=0;z<ZONE_N;z++){
+    const list = segs.get(z);
+    if(!list || !list.length) continue;
+    feats.push({ type:'Feature', properties:{ color: ZONE_META[z].color },
+      geometry:{ type:'MultiLineString', coordinates: list } });
+  }
+  return { type:'FeatureCollection', features: feats };
+}
+function districtBorderFeatures(){
+  const segs = borderSegments('district');
+  const coords = [];
+  for(const list of segs.values()) for(const seg of list) coords.push(seg);
+  return { type:'FeatureCollection', features: coords.length
+    ? [{ type:'Feature', properties:{}, geometry:{ type:'MultiLineString', coordinates: coords } }] : [] };
+}
+/* 칸 격자 — 가로 32줄 + 세로 50줄을 긴 선 하나로 (피처 1개) */
+const gridLineFeature = (() => {
+  const L = [];
+  for(let c=0;c<=COLS;c++){
+    const x = LON0 + c*DLON;
+    L.push([[x, LAT0],[x, LAT0 - ROWS*DLAT]]);
+  }
+  for(let r=0;r<=ROWS;r++){
+    const y = LAT0 - r*DLAT;
+    L.push([[LON0, y],[LON0 + COLS*DLON, y]]);
+  }
+  return { type:'Feature', properties:{}, geometry:{ type:'MultiLineString', coordinates:L } };
+})();
+/* 권역·동네 라벨 자리 — 그 구역 칸들의 무게중심 */
+function zoneLabelPoints(){
+  const feats = [];
+  for(let z=0;z<ZONE_N;z++){
+    let n = 0, sc = 0, sr = 0;
+    for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+      if(CELL_ZONE[r*COLS + c] !== z) continue;
+      n++; sc += c + 0.5; sr += r + 0.5;
+    }
+    if(!n) continue;
+    feats.push({ type:'Feature', properties:{ name: ZONE_META[z].name, color: ZONE_META[z].deep },
+      geometry:{ type:'Point', coordinates:[LON0 + (sc/n)*DLON, LAT0 - (sr/n)*DLAT] } });
+  }
+  return { type:'FeatureCollection', features: feats };
+}
+function districtLabelPoints(){
+  const feats = [];
+  for(let i=0;i<DISTRICTS.length;i++){
+    let n = 0, sc = 0, sr = 0;
+    for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+      if(CELL_DIST[r*COLS + c] !== i) continue;
+      n++; sc += c + 0.5; sr += r + 0.5;
+    }
+    if(!n) continue;
+    feats.push({ type:'Feature', properties:{ name: DISTRICTS[i].name, grade: DISTRICTS[i].grade },
+      geometry:{ type:'Point', coordinates:[LON0 + (sc/n)*DLON, LAT0 - (sr/n)*DLAT] } });
+  }
+  return { type:'FeatureCollection', features: feats };
+}
+
+/* 소유권 색 — 네 종류만 모아 피처 4개로 (칸 수가 1,500개여도 가볍다) */
+function ownFillFeatures(){
+  const groups = { empty:[], me:[], rival:[], shield:[] };
   for(const t of S.tileArr){
     const cls = ownCls(t) || 'empty';
-    const C = CLS_COLOR[cls];
-    const poly = tilePolygon(t.c, t.r);
-    const shade = 1 + (hash(t.c, t.r, 91) - 0.5) * 0.10;
-    fills.push({ type:'Feature', properties:{
-      fill: '#' + new THREE.Color(C.fill).multiplyScalar(shade).getHex().toString(16).padStart(6,'0'),
-      op: C.op }, geometry:{ type:'Polygon', coordinates:[poly] } });
-    lines.push({ type:'Feature', properties:{ color: C.edge, op: C.lop },
-      geometry:{ type:'LineString', coordinates: poly[0] } });
+    groups[cls].push([cellRing(t.c, t.r)]);
   }
-  return [ { type:'FeatureCollection', features: fills }, { type:'FeatureCollection', features: lines } ];
+  const feats = [];
+  for(const cls of Object.keys(groups)){
+    if(!groups[cls].length) continue;
+    feats.push({ type:'Feature', properties:{ color: CLS_COLOR[cls].fill, op: CLS_COLOR[cls].op },
+      geometry:{ type:'MultiPolygon', coordinates: groups[cls] } });
+  }
+  return { type:'FeatureCollection', features: feats };
 }
 
 function pushFloors(){
   if(!map.getSource('tiles-fill')) return;
-  const [f, l] = floorFeatures();
-  map.getSource('tiles-fill').setData(f);
-  map.getSource('tiles-edge').setData(l);
+  map.getSource('tiles-fill').setData(ownFillFeatures());
   dirtyFloors = false;
-  // 선택 라인
+  // 선택 칸 라인
   const t = S.selected ? S.tiles.get(S.selected) : null;
+  const sel = map.getSource('selected');
+  if(!sel) return;
   if(t){
     const poly = tilePolygon(t.c, t.r, 0.02);
-    map.getSource('selected').setData({ type:'Feature', properties:{ color: t.k === S.starterKey ? '#ffb524' : '#ffffff' },
-      geometry:{ type:'Polygon', coordinates:[poly] } });
+    sel.setData({ type:'FeatureCollection', features:[{ type:'Feature',
+      properties:{ color: t.k === S.starterKey ? '#ffb524' : '#ffffff' },
+      geometry:{ type:'Polygon', coordinates:[poly] } }] });
   } else {
-    map.getSource('selected').setData({ type:'FeatureCollection', features: [] });
+    sel.setData({ type:'FeatureCollection', features: [] });
   }
 }
 
@@ -2317,7 +2655,7 @@ function renderSheet(){
     sub = `${d.name} · ${t.grade}구역 · 🛡 보호 ${protMins(t)}분 남음`;
   } else {
     title = isStarter ? '첫 땅' : '빈 땅';
-    sub = `${d.name} · ${t.grade}구역${isStarter ? ' · 첫 땅 반값' : ''}`;
+    sub = `${d.name} · ${t.grade}구역 · ${ZONE_META[t.z].name} 권역${isStarter ? ' · 첫 땅 반값' : ''}`;
   }
   html += `<div class="shead">
     <div><div class="stitle">${isStarter ? '<em class="step">1/2</em>' : ''}${title}</div><div class="ssub">${sub}</div></div>
@@ -2700,15 +3038,22 @@ function labelEl(html, cls){
   return d;
 }
 const hotLabels = [];
+const lmLabels = [];
 function addLabels(){
-  new maplibregl.Marker({ element: labelEl('삼성 디지털시티','blue'), anchor:'bottom', offset:[0,-30] })
-    .setLngLat([samSite.lng + 0.0006, samSite.lat]).addTo(map);
-  new maplibregl.Marker({ element: labelEl('<i style="background:#ffd25a"></i>빅버드 · 수원월드컵','gold'), anchor:'bottom', offset:[0,-24] })
-    .setLngLat([127.0364, 37.2864]).addTo(map);
-  new maplibregl.Marker({ element: labelEl('수원시청','mint'), anchor:'left', offset:[26,-30] })
-    .setLngLat([127.0287 + 0.0019, 37.2636]).addTo(map);
-  new maplibregl.Marker({ element: labelEl('<svg class="shield" viewBox="0 0 10 12" fill="#0e8f63"><path d="M5 0l5 2v4.2C10 9.4 7.8 11 5 12 2.2 11 0 9.4 0 6.2V2z"/></svg>아파트대단지',''), anchor:'bottom', offset:[0,-30] })
-    .setLngLat([aptSite.lng, aptSite.lat + 0.0012]).addTo(map);
+  const put = (html, cls, lng, lat, off) => {
+    const el = labelEl(html, cls);
+    new maplibregl.Marker({ element: el, anchor:'bottom', offset: off || [0,-28] })
+      .setLngLat([lng, lat]).addTo(map);
+    lmLabels.push(el);
+  };
+  put('🏭 삼성 디지털시티','blue', samSite.lng, samSite.lat + 0.0022, [0,-30]);
+  put('<i style="background:#ffd25a"></i>빅버드 · 수원월드컵','gold', 127.036866, 37.2864742 + 0.0016, [0,-24]);
+  put('🏛 수원시청','mint', 127.02864 + 0.0016, 37.26345, [0,-26]);
+  put('<svg class="shield" viewBox="0 0 10 12" fill="#0e8f63"><path d="M5 0l5 2v4.2C10 9.4 7.8 11 5 12 2.2 11 0 9.4 0 6.2V2z"/></svg>아파트대단지','', aptSite.lng, aptSite.lat + 0.0016, [0,-30]);
+  for(const s of EXCL_SITES){
+    put(s.emoji + ' ' + s.name, s.key === 'station' ? 'blue' : s.key === 'hwaseong' ? 'gold' : '',
+        s.lng, s.lat + 0.0016, [0,-26]);
+  }
   for(const hp of HOT_POINTS){
     const el = labelEl('🔥 핫스팟 ×2','gold');
     el.style.display = 'none';
@@ -2719,6 +3064,11 @@ function addLabels(){
 }
 function showHotLabels(on){
   for(const h of hotLabels) h.el.style.display = on ? 'flex' : 'none';
+}
+/* 랜드마크 말풍선은 가까이 들어왔을 때만 — 도시 전경에서는 권역 라벨만 보인다 */
+function syncLandmarkLabels(){
+  const on = map.getZoom() >= 13.4;
+  for(const el of lmLabels) el.style.display = on ? 'block' : 'none';
 }
 
 /* =========================================================================
@@ -2913,30 +3263,24 @@ async function reclaimInactive(force){
   if(total) setTimeout(() => toast(`🧹 3일 미접속 땅 ${total}칸을 빈 땅으로 정리했어요`), 1500);
 }
 
-/* ---------- 첫 시드: AI 경쟁자 10명과 그 땅 (한 번만) ---------- */
+/* ---------- 첫 시드: 권역마다 AI 경쟁자 한 명과 그 땅 (한 번만) ---------- */
 function npcTiles(now){
   const out = {};
   for(const t of S.tileArr){
-    let bi = -1, bd = 99;
-    for(let i=0;i<ZONES.length;i++){
-      const z = ZONES[i];
-      const dd = Math.hypot((t.c - z.c) * 0.9, t.r - z.r);
-      if(dd < bd){ bd = dd; bi = i; }
-    }
-    if(bi < 0) continue;
-    const z = ZONES[bi];
-    const p = 0.30 + 0.60 * clamp(1 - bd / (z.rad + 0.001), 0, 1);
+    const d = DISTRICTS[t.d];
+    const c = tileCenter(t.c, t.r);
+    const r = clamp(distRatio(c.lat, c.lng, d), 0, 1);
+    const p = 0.44 - 0.36 * r;                       // 동네 중심 44% → 외곽 8%
     let pid = null;
-    if(hash(t.c, t.r, 7) < p) pid = 'ai_' + bi;
-    else if(hash(t.c, t.r, 11) < 0.12) pid = hash(t.c, t.r, 23) < 0.5 ? ('ai_' + bi) : ('ai_' + ((bi + 3) % ZONES.length));
+    if(hash(t.c, t.r, 7) < p) pid = 'ai_' + t.z;
+    else if(hash(t.c, t.r, 11) < 0.05) pid = hash(t.c, t.r, 23) < 0.5 ? ('ai_' + t.z) : ('ai_' + ((t.z + 4) % ZONE_N));
     if(!pid) continue;
-    const ni = Number(pid.split('_')[1]);
     const lvHash = hash(t.c, t.r, 33);
     out[t.k] = {
       owner: pid,
-      ownerName: AI_NAMES[ni % AI_NAMES.length],
+      ownerName: AI_NAMES[Number(pid.split('_')[1]) % AI_NAMES.length],
       lvl: lvHash < 0.42 ? 1 : (lvHash < 0.80 ? 2 : 3),
-      protectedUntil: z.o === 'shield' ? now + PROT_MS : 0,
+      protectedUntil: hash(t.c, t.r, 29) < 0.16 ? now + PROT_MS : 0,
       updatedAt: now,
     };
   }
@@ -2944,7 +3288,7 @@ function npcTiles(now){
 }
 function npcPlayers(tiles, now){
   const out = {};
-  for(let i=0;i<ZONES.length;i++){
+  for(let i=0;i<ZONE_N;i++){
     out['ai_' + i] = {
       name: AI_NAMES[i % AI_NAMES.length], ai: true,
       cash: 6000000 + i * 750000, tileCount: 0, incomePerSec: 0,
@@ -2965,15 +3309,27 @@ function npcPlayers(tiles, now){
   return out;
 }
 async function seedWorld(){
-  const res = await R('/meta/seedV').transaction(cur => (cur === null ? 1 : undefined));
+  /* 수원 전역(49×31)으로 격자가 바뀌어 예전 22×17 좌표 데이터는 전부 버린다.
+     seedV 2 로 올리면서 /tiles·/players·/claims 를 비우고 권역별 AI 로 다시 깐다.
+     (라이브 본판 /suwon_seasons/ 는 다른 경로라 건드리지 않는다) */
+  const res = await R('/meta/seedV').transaction(cur => {
+    const v = Number(cur) || 0;
+    return v < 2 ? 2 : undefined;
+  });
   if(!res || !res.committed) return;
   const now = srvNow();
+  try{
+    await R('/tiles').remove();
+    await R('/players').remove();
+    await R('/claims').remove();
+  }catch(e){ /* 지우기 실패해도 새 시드는 깔아 본다 */ }
   const tiles = npcTiles(now);
   const players = npcPlayers(tiles, now);
   const batch = {};
   for(const [k, v] of Object.entries(tiles)) batch['tiles/' + k] = v;
   for(const [pid, v] of Object.entries(players)) batch['players/' + pid] = v;
   batch['meta/seededAt'] = now;
+  batch['meta/seedBuild'] = '1213b-wide';
   try{
     await R('').update(batch);
   }catch(e){
@@ -3224,32 +3580,75 @@ map.on('load', () => {
     try{ map.setLayoutProperty(l.id, 'text-field', koName); }catch(e){}
   });
 
-  // 통합 부지 바닥
-  map.addSource('floorSite', { type:'geojson', data:{ type:'FeatureCollection', features:[
+  // 랜드마크 부지 바닥 — 3D 모델이 있는 2곳 + 전용 부지 6곳
+  const siteFeats = [
     { type:'Feature', properties:{ color:'#2f7ff6' }, geometry:{ type:'Polygon', coordinates:[samPoly] } },
     { type:'Feature', properties:{ color:'#12b981' }, geometry:{ type:'Polygon', coordinates:[aptPoly] } },
-  ]} });
+  ];
+  for(const s of EXCL_SITES){
+    siteFeats.push({ type:'Feature', properties:{ color: s.color }, geometry:{ type:'Polygon', coordinates:[ sitePolyOf(s) ] } });
+  }
+  map.addSource('floorSite', { type:'geojson', data:{ type:'FeatureCollection', features: siteFeats } });
   map.addLayer({ id:'floor-site-shadow', type:'fill', source:'floorSite',
     paint:{ 'fill-color':'#0b1a33', 'fill-opacity':0.15, 'fill-translate':[1.4,2.6], 'fill-translate-anchor':'viewport' } });
   map.addLayer({ id:'floor-site', type:'fill', source:'floorSite',
-    paint:{ 'fill-color':['get','color'], 'fill-opacity':0.70 } });
+    paint:{ 'fill-color':['get','color'], 'fill-opacity':0.42 } });
 
-  // 칸 바닥
-  const [ff, ll] = floorFeatures();
-  map.addSource('tiles-fill', { type:'geojson', data: ff });
-  map.addSource('tiles-edge', { type:'geojson', data: ll });
+  // ① 권역 면 (색을 옅게 갈아 칠함)
+  map.addSource('zone-fill', { type:'geojson', data: zoneFillFeatures() });
+  map.addLayer({ id:'zone-fill', type:'fill', source:'zone-fill',
+    paint:{ 'fill-color':['get','color'], 'fill-opacity':['get','op'], 'fill-antialias':false } });
+
+  // ② 칸 소유권 색 (빈 땅·내 땅·경쟁·보호 — 매입 때만 다시 쓴다)
+  map.addSource('tiles-fill', { type:'geojson', data: ownFillFeatures() });
   map.addLayer({ id:'tiles-fill', type:'fill', source:'tiles-fill',
-    paint:{ 'fill-color':['get','fill'], 'fill-opacity':['get','op'] } });
-  map.addLayer({ id:'tiles-edge', type:'line', source:'tiles-edge',
-    paint:{ 'line-color':['get','color'], 'line-opacity':['get','op'], 'line-width':1.1 } });
+    paint:{ 'fill-color':['get','color'], 'fill-opacity':['get','op'], 'fill-antialias':false } });
+
+  // ③ 칸 격자 — 지도 도로 위에서도 한 칸씩 선명하게
+  map.addSource('tiles-grid', { type:'geojson', data: gridLineFeature });
+  map.addLayer({ id:'tiles-grid', type:'line', source:'tiles-grid',
+    paint:{ 'line-color':'#0b2340',
+      'line-opacity':['interpolate',['linear'],['zoom'], 11, 0.34, 13, 0.48, 15, 0.60, 18, 0.66],
+      'line-width':['interpolate',['linear'],['zoom'], 11, 0.7, 13, 1.0, 15, 1.45, 18, 2.1] } });
+
+  // ④ 동네 경계 — 점선(권역 안쪽)
+  map.addSource('district-edge', { type:'geojson', data: districtBorderFeatures() });
+  map.addLayer({ id:'district-edge', type:'line', source:'district-edge',
+    paint:{ 'line-color':'#20385c', 'line-opacity':0.60,
+      'line-width':['interpolate',['linear'],['zoom'], 11, 0.9, 15, 1.6, 18, 2.4],
+      'line-dasharray':[2.4, 1.8] } });
+
+  // ⑤ 권역 경계 — 흰 테두리 위에 굵은 색 실선
+  map.addSource('zone-edge', { type:'geojson', data: zoneBorderFeatures() });
+  map.addLayer({ id:'zone-edge-casing', type:'line', source:'zone-edge',
+    paint:{ 'line-color':'rgba(255,255,255,0.94)', 'line-opacity':0.95,
+      'line-width':['interpolate',['linear'],['zoom'], 11, 4.4, 15, 6.6, 18, 8.2] } });
+  map.addLayer({ id:'zone-edge', type:'line', source:'zone-edge',
+    paint:{ 'line-color':['get','color'], 'line-opacity':0.95,
+      'line-width':['interpolate',['linear'],['zoom'], 11, 2.2, 15, 3.4, 18, 4.6] } });
+
+  // ⑥ 라벨 — 동네(가까이서만) · 권역(항상)
+  map.addSource('district-label', { type:'geojson', data: districtLabelPoints() });
+  map.addLayer({ id:'district-label', type:'symbol', source:'district-label', minzoom:13.1,
+    layout:{ 'text-field':['get','name'], 'text-font':['Noto Sans Regular'],
+      'text-size':['interpolate',['linear'],['zoom'], 13.1, 9.5, 16, 12.5],
+      'text-allow-overlap':false, 'text-padding':5, 'text-letter-spacing':0.06 },
+    paint:{ 'text-color':'#33455e', 'text-halo-color':'#ffffff', 'text-halo-width':1.8, 'text-halo-blur':0.3 } });
+  map.addSource('zone-label', { type:'geojson', data: zoneLabelPoints() });
+  map.addLayer({ id:'zone-label', type:'symbol', source:'zone-label',
+    layout:{ 'text-field':['get','name'], 'text-font':['Noto Sans Bold'],
+      'text-size':['interpolate',['linear'],['zoom'], 11, 10, 13, 12.5, 16, 16],
+      'text-allow-overlap':false, 'text-padding':9, 'text-letter-spacing':0.02 },
+    paint:{ 'text-color':['get','color'], 'text-halo-color':'#ffffff', 'text-halo-width':2.5, 'text-halo-blur':0.4 } });
 
   // 선택 라인
   map.addSource('selected', { type:'geojson', data:{ type:'FeatureCollection', features: [] } });
   map.addLayer({ id:'selected-line', type:'line', source:'selected',
     paint:{ 'line-color':['get','color'], 'line-width':2.8, 'line-opacity':0.95 } });
 
-  map.addLayer(hybridLayer);
+  map.addLayer(hybridLayer, 'district-label');   // 3D 건물은 라벨 아래에 깔리게 (라벨이 묻히지 않게)
   addLabels();
+  syncLandmarkLabels();
   mapReady = true;
 
   showHotLabels(S.stage >= 4);
@@ -3269,9 +3668,11 @@ function pickStarterTile(){
     const p = map.project([c.lng, c.lat]);
     let score = Math.hypot(p.x - tx, p.y - ty);
     if(hotSet.has(t.k)) score += 70;                 // 핫스팟 라벨과 겹치지 않게
-    if(t.nv >= 0.30) score += 26;                    // 주인 없는 건물이 있는 칸은 뒤로
+    if(t.nv < DECO_NV) score += 26;                    // 주인 없는 건물이 있는 칸은 뒤로
     const freeN = neighborsOf(t).filter(n => !n.owner).length;
     score += Math.max(0, 4 - freeN) * 12;            // 사방이 트인 곳을 첫 땅으로
+    const rivalN = neighborsOf(t).filter(n => n.owner).length;
+    score -= rivalN * 22;                            // 경쟁자가 붙은 곳에서 시작하면 더 재밌다
     if(score < bd){ bd = score; best = t; }
   }
   return best;
@@ -3284,7 +3685,7 @@ function beginOnboarding(){
   if(!t) return;
   S.starterKey = t.k;
   const cc = tileCenter(t.c, t.r);
-  map.jumpTo({ center: [cc.lng, cc.lat] });          // 첫 땅을 화면 한가운데로
+  map.easeTo({ center: [cc.lng, cc.lat], zoom: clamp(map.getZoom(), 13.9, 15.0), duration: 700 });
   makeStarterBeacon(t);
   makeStarterLabel(t);
   S.selected = t.k;
@@ -3406,6 +3807,16 @@ window.__3dAudit = () => {
            cost: BLDS.slice(1).map(b => b.cost), rent: BLDS.slice(1).map(b => b.rent),
            overflow: KINDS.filter(k => max[k] > K[k]) };
 };
+window.__mapAudit = () => ({
+  cols: COLS, rows: ROWS, tiles: S.tileArr.length, zones: ZONE_N, districts: DISTRICTS.length,
+  zoneNames: ZONE_META.map(z => z.name),
+  districtNames: DISTRICTS.map(d => d.name),
+  ownerCount: S.tileArr.filter(t => t.owner).length,
+  bslotUsed: SLOT.next, bslotFree: SLOT.free.length, bslotMax: BSLOT_MAX,
+  bounds: BOUNDS, cell: { dlon: DLON, dlat: DLAT },
+  layers: ['zone-fill','tiles-fill','tiles-grid','district-edge','zone-edge','zone-label','district-label']
+    .map(id => ({ id, has: !!map.getLayer(id) })),
+});
 window.__pickDebug = (px, py) => {
   const can = map.getCanvas();
   const w = can.clientWidth || 1, h = can.clientHeight || 1;
@@ -3437,6 +3848,7 @@ window.__world = {
   net: NET, me: MY, srvNow, rankingRows, reclaimInactive, pushMe, saveName, openRank,
   closeModal, beginOnboarding, centerOnMine, goSolo, BLDS, BLD_H,
   lmOf, hotSet, tileIncomeWith, takeoverCost, protLeft, protMins, ownCls, options: { MAX_LV, PROT_MS, RECLAIM_MS },
+  zones: ZONE_META, districts: DISTRICTS, cellZone: CELL_ZONE, cellDist: CELL_DIST, grid: { COLS, ROWS, LON0, LAT0, DLON, DLAT },
 };
 </script>
 </body>

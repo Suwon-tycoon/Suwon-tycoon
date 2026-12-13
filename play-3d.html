@@ -384,7 +384,7 @@ const DISTRICTS = [
   { id:'hwaseong',   name:'화성행궁·행궁동',   grade:'A', lat:37.2815, lng:127.0130, circle:470, zone:3 },
   { id:'ingye',      name:'인계동·시청',      grade:'A', lat:37.2636, lng:127.0323, circle:560, zone:4 },
   { id:'yeongtong',  name:'영통',             grade:'A', lat:37.2505, lng:127.0700, circle:520, zone:8 },
-  { id:'samsung',    name:'삼성 디지털시티',   grade:'A', lat:37.2545, lng:127.0505, circle:436, zone:7 },
+  { id:'samsung',    name:'삼성 디지털시티',   grade:'A', lat:37.2555, lng:127.0470, circle:680, zone:7 },
   { id:'gwanggyoho', name:'광교호수공원',      grade:'A', lat:37.2835, lng:127.0670, circle:520, zone:6 },
   { id:'gwonseon',   name:'권선동·터미널',     grade:'B', lat:37.2495, lng:127.0310, circle:540, zone:5 },
   { id:'seoryu',     name:'세류동·매산',       grade:'B', lat:37.2530, lng:127.0085, circle:500, zone:2 },
@@ -2256,14 +2256,20 @@ const gridLineFeature = (() => {
   }
   return { type:'Feature', properties:{}, geometry:{ type:'MultiLineString', coordinates:L } };
 })();
-/* 권역·동네 라벨 자리 — 그 구역 칸들의 무게중심 */
+/* 권역·동네 라벨 자리 — 그 구역에서 살 수 있는 칸들의 무게중심(랜드마크 위에 붙지 않게) */
 function zoneLabelPoints(){
   const feats = [];
   for(let z=0;z<ZONE_N;z++){
     let n = 0, sc = 0, sr = 0;
-    for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
-      if(CELL_ZONE[r*COLS + c] !== z) continue;
-      n++; sc += c + 0.5; sr += r + 0.5;
+    for(const t of S.tileArr){
+      if(CELL_ZONE[t.r*COLS + t.c] !== z) continue;
+      n++; sc += t.c + 0.5; sr += t.r + 0.5;
+    }
+    if(!n){
+      for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+        if(CELL_ZONE[r*COLS + c] !== z) continue;
+        n++; sc += c + 0.5; sr += r + 0.5;
+      }
     }
     if(!n) continue;
     feats.push({ type:'Feature', properties:{ name: ZONE_META[z].name, color: ZONE_META[z].deep },
@@ -2275,9 +2281,15 @@ function districtLabelPoints(){
   const feats = [];
   for(let i=0;i<DISTRICTS.length;i++){
     let n = 0, sc = 0, sr = 0;
-    for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
-      if(CELL_DIST[r*COLS + c] !== i) continue;
-      n++; sc += c + 0.5; sr += r + 0.5;
+    for(const t of S.tileArr){
+      if(CELL_DIST[t.r*COLS + t.c] !== i) continue;
+      n++; sc += t.c + 0.5; sr += t.r + 0.5;
+    }
+    if(!n){
+      for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+        if(CELL_DIST[r*COLS + c] !== i) continue;
+        n++; sc += c + 0.5; sr += r + 0.5;
+      }
     }
     if(!n) continue;
     feats.push({ type:'Feature', properties:{ name: DISTRICTS[i].name, grade: DISTRICTS[i].grade },
@@ -3637,8 +3649,8 @@ map.on('load', () => {
   map.addSource('zone-label', { type:'geojson', data: zoneLabelPoints() });
   map.addLayer({ id:'zone-label', type:'symbol', source:'zone-label',
     layout:{ 'text-field':['get','name'], 'text-font':['Noto Sans Bold'],
-      'text-size':['interpolate',['linear'],['zoom'], 11, 10, 13, 12.5, 16, 16],
-      'text-allow-overlap':false, 'text-padding':9, 'text-letter-spacing':0.02 },
+      'text-size':['interpolate',['linear'],['zoom'], 10.4, 8.8, 12, 11.5, 13.6, 13.5, 16, 16],
+      'text-allow-overlap':false, 'text-padding':5, 'text-letter-spacing':0.01 },
     paint:{ 'text-color':['get','color'], 'text-halo-color':'#ffffff', 'text-halo-width':2.5, 'text-halo-blur':0.4 } });
 
   // 선택 라인

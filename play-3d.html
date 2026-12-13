@@ -321,7 +321,7 @@ const PRM = new URLSearchParams(location.search);
 const num = (k, d) => (PRM.has(k) ? parseFloat(PRM.get(k)) : d);
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const BUILD = '1213g';            // 시트에 작게 보이는 빌드 표기 — 폰이 새 빌드를 받았는지 확인용
+const BUILD = '1213h';            // 시트에 작게 보이는 빌드 표기 — 폰이 새 빌드를 받았는지 확인용
 window.__build = BUILD;
 
 /* =========================================================================
@@ -347,10 +347,31 @@ try{ localStorage.setItem(PID_KEY, MY.id); }catch(e){}
 const ORIGIN = [num('cx', 127.0100), num('cy', 37.2723)];
 /* 처음 카메라 — 수원 한가운데(인계·화성행궁 사이)에서 도시 전체를 넓게 */
 const START = [num('sx', 127.0215), num('sy', 37.2712)];
-const M_LAT = 111319.5;
+const M_LAT = 111319.5;                                   // 로컬 단위 ≈ m (거리 계산용)
 const M_LON = M_LAT * Math.cos(ORIGIN[1] * Math.PI / 180);
-const LL = (lng, lat, h = 0) =>
-  new THREE.Vector3((lng - ORIGIN[0]) * M_LON, h, (ORIGIN[1] - lat) * M_LAT);
+/* 로컬 평면은 '경도×상수 / 위도×상수' 근사가 아니라 **진짜 메르카토르**로 옮긴다.
+   (1) 메르카토르는 위도가 높을수록 세로 눈금이 길어지는 비선형 투영이고,
+   (2) MapLibre v5 의 meterInMercatorCoordinateUnits() 는 지구 둘레 상수가 40075016.686 이
+       아니라 v5 값이라 M_LAT 근사와 0.11% 어긋난다.
+   둘을 합치면 수원 북단(37.3120)·남단(37.2327)에서 최대 10m(줌 16 이상 10px↑)씩 밀렸다.
+   칸·부지·건물·보행자·물결을 전부 같은 MercatorCoordinate 공간에서 계산해 지도 위
+   격자·도로·골목길과 위도와 무관하게 0.00px 로 맞춘다. */
+const ORIGIN_MC = maplibregl.MercatorCoordinate.fromLngLat(ORIGIN, 0);
+const MC_SCALE = ORIGIN_MC.meterInMercatorCoordinateUnits();   // m → 메르카토르
+const ORIGIN_X = ORIGIN_MC.x, ORIGIN_Y = ORIGIN_MC.y;
+const localOf = (lng, lat) => {
+  const m = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], 0);
+  return [(m.x - ORIGIN_X) / MC_SCALE, (m.y - ORIGIN_Y) / MC_SCALE];
+};
+const llOf = (x, z) => {
+  const m = new maplibregl.MercatorCoordinate(ORIGIN_X + x * MC_SCALE, ORIGIN_Y + z * MC_SCALE, 0);
+  const ll = m.toLngLat();
+  return [ll.lng, ll.lat];
+};
+const LL = (lng, lat, h = 0) => {
+  const p = localOf(lng, lat);
+  return new THREE.Vector3(p[0], h, p[1]);
+};
 
 const mixHex = (a, b, t) => {
   const ca = new THREE.Color(a), cb = new THREE.Color(b);
@@ -385,6 +406,10 @@ const BOUNDS = { north: 37.3120, south: 37.2327, west: 126.9340, east: 127.0860 
 const LON0 = BOUNDS.west, LAT0 = BOUNDS.north;
 const DLON = (BOUNDS.east - BOUNDS.west) / COLS;
 const DLAT = (BOUNDS.north - BOUNDS.south) / ROWS;
+/* 칸 실측 크기 — 한 칸 337m(동서) × 353m(남북)이라 정사각형이 아니다.
+   3D 부지·그림자·랜드마크 바닥을 칸과 같은 비율로 잡아 사방 여백이 같게 보이게 한다. */
+const CELL_W = DLON * M_LON, CELL_H = DLAT * M_LAT;
+const YARD_W = Math.round(CELL_W * 0.8), YARD_H = Math.round(CELL_H * 0.8);
 
 const idx = (lon, lat) => ({ col: Math.floor((lon - LON0) / DLON), row: Math.floor((LAT0 - lat) / DLAT) });
 const tileCenter = (col, row) => ({ lng: LON0 + (col + 0.5) * DLON, lat: LAT0 - (row + 0.5) * DLAT });
@@ -1560,8 +1585,10 @@ for(const s of EXCL_SITES){
   const h0 = hash(s.row0, s.col0, 71), h1 = hash(s.row0, s.col0, 72), h2 = hash(s.row0, s.col0, 73);
   const c = new THREE.Color(s.color);
   const base = c.clone().lerp(new THREE.Color(0xe8eef8), 0.86).getHex();
-  box(gm, 0, 1.6, 0, 690, 3.2, 690, base, 0);
-  box(gm, 0, 3.4, 0, 630, 1.6, 630, 0xf2f6fd, 0);
+  /* 3칸(1,012×1,060m) 부지 안에서 사방 여백이 같도록 세로를 칸 비율로 늘린다 */
+  const SITE_W = 690, SITE_D = Math.round(690 * 3 * CELL_H / (3 * CELL_W));
+  box(gm, 0, 1.6, 0, SITE_W, 3.2, SITE_D, base, 0);
+  box(gm, 0, 3.4, 0, SITE_W - 60, 1.6, SITE_D - 60, 0xf2f6fd, 0);
   if(s.key === 'lake'){
     /* 호수 — 납작하게 물빛 */
     box(gm, 0, 3.0, 0, 560, 1.2, 470, 0x7cc6e8, 0);
@@ -1594,7 +1621,7 @@ for(const s of EXCL_SITES){
     box(gm, 130, 3 + 44, 40, 200, 88, 200, 0xf2f7fc, 0);
     box(gm, -110, 3 + 121, 0, 230, 6, 270, 0x0f9d6b, 0);
   }
-  shadowBox(gm, 0, 0, 660, 660, 60, 0);
+  shadowBox(gm, 0, 0, 660, Math.round(660 * CELL_H / CELL_W), 60, 0);
 }
 
 /* ---------- 병합 메시 ---------- */
@@ -1754,7 +1781,7 @@ function tierBuilding(P, put, b, t, own, cls, r){
 
   if(L === 1){                                   /* 단독주택 — 터진 박공지붕 */
     const w = 134 + r1*24, d = 126 + r2*22;
-    const ox = (r2-0.5)*16, oz = (r3-0.5)*16;
+    const ox = 0, oz = 0;
     W_(ox, Y0+H/2, oz, w, H, d, wallCol);
     S_(ox, Y0+H*0.24, oz, w*1.02, 7, d*1.02, mixHex(wallCol, 0xa9c6ea, 0.35));
     G_(ox - w*0.2, Y0+H*0.5, oz + d*0.5, w*0.32, H*0.26, 8, glassA);
@@ -1768,7 +1795,7 @@ function tierBuilding(P, put, b, t, own, cls, r){
 
   } else if(L === 2){                            /* 테라스 하우스 */
     const w = 130 + r1*20, d = 118 + r2*18;
-    const ox = (r2-0.5)*12, oz = (r3-0.5)*12;
+    const ox = 0, oz = 0;
     W_(ox, Y0+H/2, oz, w, H, d, wallCol);
     G_(ox, Y0+H*0.22, oz, w*1.012, H*0.3, d*1.012, glassA);
     S_(ox, Y0+H*0.54, oz, w*1.24, 8, d*1.24, stone);
@@ -2173,7 +2200,9 @@ function partsFor(t){
   const b = LL(c.lng, c.lat, 0);
   const P = { solid:[], wall:[], glass:[], gold:[], goldc:[], roof:[], leaf:[], pole:[], neon:[], halo:[], beam:[] };
   const r1 = hash(t.c,t.r,51), r2 = hash(t.c,t.r,52), r3 = hash(t.c,t.r,53), r4 = hash(t.c,t.r,55);
-  const ry = (hash(t.c,t.r,54) - 0.5) * 0.10;
+  /* v1213h — 칸마다 ±2.9°씩 무작위로 돌려 놓아 '구역이 약간씩 삐뚤'하게 보였다.
+     부지·건물을 격자에 칼같이 맞추려고 회전을 0으로 둔다(모양 변화는 부품 구성으로). */
+  const ry = 0;
   const put = (arr, x,y,z,w,h,d,color, ryo) => arr.push({ x:b.x+x, y, z:b.z+z, w,h,d, ry: ry + (ryo||0), color });
 
   const cls = ownCls(t);
@@ -2184,7 +2213,7 @@ function partsFor(t){
     if(t.nv >= DECO_NV) return P;
     const roof = pick(N_ROOFS, r2), wall = pick(N_WALLS, r1);
     const w = 96 + r1*34, d = 92 + r2*32;
-    const ox = (r2-0.5)*18, oz = (r3-0.5)*18;
+    const ox = 0, oz = 0;
     if(t.nv < 0.72){
       const h = 82 + r1*40;
       put(P.solid, ox, 0.9, oz, w+12, 1.8, d+12, 0xe2dccf);
@@ -2202,9 +2231,9 @@ function partsFor(t){
     return P;
   }
 
-  /* 내 땅 · 경쟁 · 보호: 마당 단 */
-  put(P.solid, 0, 0.85, 0, 268, 1.7, 268, own.rim);
-  put(P.solid, 0, 2.1, 0, 250, 2.2, 250, own.yard);
+  /* 내 땅 · 경쟁 · 보호: 마당 단 — 칸 비율(337×353m)에 맞춰 사방 여백을 같게 */
+  put(P.solid, 0, 0.85, 0, YARD_W, 1.7, YARD_H, own.rim);
+  put(P.solid, 0, 2.1, 0, YARD_W - 18, 2.2, YARD_H - 18, own.yard);
 
   /* 땅만 산 상태 — 깃발과 자재 더미 */
   if(t.lvl === 0){
@@ -2328,7 +2357,8 @@ function rebuildShadows(){
     const p = LL(c.lng, c.lat, 0);
     const hgt = t.owner ? (BLD_H[clamp(t.lvl, 0, MAX_LV)] || 120) : 120;
     m.makeTranslation(p.x - hgt*0.14, t.owner ? 3.35 : 2.05, p.z - hgt*0.09);
-    sc.makeScale(t.owner ? 250 : 190, t.owner ? 250 : 190, 1);
+    const sw = t.owner ? 250 : 190, sd = Math.round(sw * CELL_H / CELL_W);
+    sc.makeScale(sw, sd, 1);
     m.multiply(rx).multiply(sc);
     instShadow.setMatrixAt(t.slot, m);
   }
@@ -2771,8 +2801,8 @@ function updateRipples(now){
 /* =========================================================================
    10. 커스텀 레이어 (지도 위 Three.js)
    ========================================================================= */
-const mc = maplibregl.MercatorCoordinate.fromLngLat(ORIGIN, 0);
-const MS = mc.meterInMercatorCoordinateUnits();
+const mc = ORIGIN_MC;
+const MS = MC_SCALE;
 const modelMatrix = new THREE.Matrix4()
   .makeTranslation(mc.x, mc.y, mc.z)
   .multiply(new THREE.Matrix4().makeScale(MS, -MS, MS))
@@ -2844,9 +2874,8 @@ function pickTile(px, py){
     if(t) return t;
   }
   if(raycaster.ray.intersectPlane(GROUND_PLANE, _v3)){
-    const lng = ORIGIN[0] + _v3.x / M_LON;
-    const lat = ORIGIN[1] - _v3.z / M_LAT;
-    const { col, row } = idx(lng, lat);
+    const hl = llOf(_v3.x, _v3.z);
+    const { col, row } = idx(hl[0], hl[1]);
     if(!inGrid(row, col)) return null;
     const k = keyOf(row, col);
     const lm = LM_KEY.get(k);
@@ -4526,8 +4555,8 @@ const PEDS = (function(){
         const steps = Math.max(1, Math.round(segLen / 130));
         for(let k=0;k<steps;k++){
           const tt = (k + 0.5) / steps;
-          _c.lng = ORIGIN[0] + (a.x + (b.x - a.x) * tt) / M_LON;
-          _c.lat = ORIGIN[1] - (a.z + (b.z - a.z) * tt) / M_LAT;
+          const ll = llOf(a.x + (b.x - a.x) * tt, a.z + (b.z - a.z) * tt);
+          _c.lng = ll[0]; _c.lat = ll[1];
           s += spotScore(_c.lng, _c.lat);
           n++;
         }
@@ -4649,7 +4678,7 @@ const PEDS = (function(){
     const sb = screenBox();
     const inView = [], wts = [];
     let sum = 0, visLen = 0;
-    const proj = (x, z) => map.project([ORIGIN[0] + x / M_LON, ORIGIN[1] - z / M_LAT]);
+    const proj = (x, z) => map.project(llOf(x, z));
     /* 화면 위쪽 1/4은 원근으로 짜부라져 사람이 점처럼 보인다 — 그 구간은 비워 두고
        눈에 잘 들어오는 아래쪽 화면의 도로에 사람을 둔다. */
     const yTop = sb.bottom * 0.28;
@@ -4779,7 +4808,7 @@ const PEDS = (function(){
     stats: () => stat,
     /* i번째 도로의 가운데 지점(경도·위도) · 가장 붐비는 도로 번호 */
     llOf: (i) => { const ch = chains[i]; const m = ch.pts[Math.floor(ch.pts.length / 2)];
-      return [ORIGIN[0] + m.x / M_LON, ORIGIN[1] - m.z / M_LAT]; },
+      return llOf(m.x, m.z); },
     busiest: () => { let bi = 0; for(let i=1;i<chains.length;i++) if(chains[i].w > chains[bi].w) bi = i; return bi; },
     probe: (n) => peds.slice(0, n || 5).map((p, i) => { const o = { x:0, z:0, ang:0 }; place(p, o); return { i, ci:p.ci, t:Math.round(p.t), x:Math.round(o.x), z:Math.round(o.z) }; }),
     weights: () => chains.map(c => Math.round(c.w * 100) / 100),
@@ -5110,7 +5139,7 @@ window.__pickDebug = (px, py) => {
   raycaster.set(near, dir);
   const hit = raycaster.ray.intersectPlane(GROUND_PLANE, new THREE.Vector3());
   const u = map.unproject([px, py]);
-  const hitLL = hit ? [+(ORIGIN[0]+hit.x/M_LON).toFixed(5), +(ORIGIN[1]-hit.z/M_LAT).toFixed(5)] : null;
+  const hitLL = hit ? llOf(hit.x, hit.z).map(v => +v.toFixed(5)) : null;
   return { near:[+near.x.toFixed(1), +near.y.toFixed(1), +near.z.toFixed(1)],
            dir:[+dir.x.toFixed(3), +dir.y.toFixed(3), +dir.z.toFixed(3)],
            hitLL, groundLL: [+u.lng.toFixed(5), +u.lat.toFixed(5)] };

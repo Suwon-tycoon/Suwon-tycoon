@@ -313,7 +313,7 @@ const PRM = new URLSearchParams(location.search);
 const num = (k, d) => (PRM.has(k) ? parseFloat(PRM.get(k)) : d);
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const BUILD = '1213d';            // 시트에 작게 보이는 빌드 표기 — 폰이 새 빌드를 받았는지 확인용
+const BUILD = '1213e';            // 시트에 작게 보이는 빌드 표기 — 폰이 새 빌드를 받았는지 확인용
 window.__build = BUILD;
 
 /* =========================================================================
@@ -369,9 +369,10 @@ const cashTxt = (n) => (n >= 1e8 ? fmtShort(n) : (Math.max(0,n)/10000).toFixed(1
 /* =========================================================================
    1. 격자 · 구역 · 땅값
    ========================================================================= */
-/* 수원 전역 격자 — 2D 본판(suwon_seasons)과 같은 31×49 = 1,519칸, 같은 경계.
-   한 칸 ≈ 275m(동서) × 284m(남북). */
-const COLS = 49, ROWS = 31;
+/* 수원 전역 격자 — v1213e 에서 40×25 = 1,000칸으로 줄였다. 경계는 그대로 두어
+   수원 4개 구 핵심 권역과 10개 랜드마크가 모두 안에 들어온다.
+   한 칸 ≈ 337m(동서) × 353m(남북). */
+const COLS = 40, ROWS = 25;
 const BOUNDS = { north: 37.3120, south: 37.2327, west: 126.9340, east: 127.0860 };
 const LON0 = BOUNDS.west, LAT0 = BOUNDS.north;
 const DLON = (BOUNDS.east - BOUNDS.west) / COLS;
@@ -465,12 +466,33 @@ const STARTER_PRICE = 450000;
 
 /* 전용 부지(건물이 이미 있는 랜드마크) · 사고팔 수 없는 칸.
    좌표는 2D 본판과 같은 실제 수원 좌표를 쓴다. */
+/* 부지가 겹치지 않게 — 칸이 커지면서 3×3 부지끼리 한 칸쯤 물리는 자리가 생긴다.
+   이미 잡아 둔 부지와 겹치면 가장 가까운 빈 자리로 밀어 놓는다(밀린 거리는 한두 칸). */
+const SITE_TAKEN = new Set();
 function siteBlock(lng, lat, w, h){
   const c0 = idx(lng, lat);
-  const col0 = clamp(c0.col - Math.floor(w/2), 1, COLS - w - 1);
-  const row0 = clamp(c0.row - Math.floor(h/2), 1, ROWS - h - 1);
+  const fits = (row0, col0) => {
+    if(row0 < 1 || col0 < 1 || row0 + h > ROWS - 1 || col0 + w > COLS - 1) return false;
+    for(let r=0;r<h;r++) for(let c=0;c<w;c++) if(SITE_TAKEN.has(keyOf(row0+r, col0+c))) return false;
+    return true;
+  };
+  let row0 = clamp(c0.row - Math.floor(h/2), 1, ROWS - h - 1);
+  let col0 = clamp(c0.col - Math.floor(w/2), 1, COLS - w - 1);
+  if(!fits(row0, col0)){
+    let best = null, bd = Infinity;
+    for(let rad=1; rad<=6 && !best; rad++){
+      for(let dr=-rad; dr<=rad; dr++) for(let dc=-rad; dc<=rad; dc++){
+        if(Math.max(Math.abs(dr), Math.abs(dc)) !== rad) continue;
+        const rr = row0 + dr, cc = col0 + dc;
+        if(!fits(rr, cc)) continue;
+        const d = dr*dr + dc*dc;
+        if(d < bd){ bd = d; best = [rr, cc]; }
+      }
+    }
+    if(best){ row0 = best[0]; col0 = best[1]; }
+  }
   const keys = new Set();
-  for(let r=0;r<h;r++) for(let c=0;c<w;c++) keys.add(keyOf(row0+r, col0+c));
+  for(let r=0;r<h;r++) for(let c=0;c<w;c++){ const k = keyOf(row0+r, col0+c); keys.add(k); SITE_TAKEN.add(k); }
   return { row0, col0, col: col0, row: row0, w, h, keys };
 }
 const sam = siteBlock(127.0508, 37.2556, 6, 6);   // 삼성 디지털시티 36칸
@@ -494,6 +516,9 @@ const EXCL_SITES = [
 for(const s of EXCL_SITES){
   const blk = siteBlock(s.lng, s.lat, 3, 3);
   s.row0 = blk.row0; s.col0 = blk.col0; s.keys = blk.keys;
+  /* 부지가 한 칸 밀렸으면 라벨·모델도 부지 가운데로 맞춘다 */
+  const cc = tileCenter(blk.col0 + 1, blk.row0 + 1);
+  s.lng = cc.lng; s.lat = cc.lat;
 }
 const exclSet = new Set();       // 사고팔 수 없는 땅 (랜드마크 자리)
 for(const set of [bbSet, chhSet]) for(const k of set) exclSet.add(k);
@@ -618,7 +643,7 @@ function buildWorld(){
    실시간 세계에서는 소유권·현금의 기준이 서버이고, 이 저장은 즉시 그리기·
    연결이 끊겼을 때를 위한 백업이다.
    ========================================================================= */
-const SAVE_KEY = 'suwon3d-playable-v4';
+const SAVE_KEY = 'suwon3d-playable-v5';   // v5 — 40×25 격자부터(예전 49×31 저장은 버린다)
 let saveAt = 0;
 function saveGame(){
   try{
@@ -812,11 +837,11 @@ const DEF_BEARING = map.getBearing(), DEF_PITCH = map.getPitch();
 }
 
 /* =========================================================================
-   5-b. 미니맵 — 수원 전역 49×31 축소판. 권역 경계·내 땅·랜드마크를 보여 주고,
+   5-b. 미니맵 — 수원 전역 40×25 축소판. 권역 경계·내 땅·랜드마크를 보여 주고,
    누르면 그 자리로 이동한다.
    ========================================================================= */
 const MM = (function(){
-  const PAD = 4, CELL = 3.0;
+  const PAD = 4, CELL = 3.4;
   const W = Math.round(PAD * 2 + COLS * CELL), H = Math.round(PAD * 2 + ROWS * CELL);
   const cv = $('#minimap');
   const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
@@ -1218,6 +1243,8 @@ const aptPoly = [[aptLon0+DLON*0.02, aptLat0-DLAT*0.02],[aptLon0+DLON*1.98, aptL
                  [aptLon0+DLON*1.98, aptLat0-DLAT*2.98],[aptLon0+DLON*0.02, aptLat0-DLAT*2.98],
                  [aptLon0+DLON*0.02, aptLat0-DLAT*0.02]];
 const aptSite = { lng: aptLon0 + DLON*1.0, lat: aptLat0 - DLAT*1.5 };
+const bbSite  = { lng: LON0 + (bb.col + 1.5)*DLON,  lat: LAT0 - (bb.row + 1.5)*DLAT };
+const chhSite = { lng: LON0 + (chh.col + 1.5)*DLON, lat: LAT0 - (chh.row + 1.5)*DLAT };
 
 {
   const b = LL(samSite.lng, samSite.lat, 0);
@@ -3278,8 +3305,8 @@ function addLabels(){
     lmLabels.push(el);
   };
   put('🏭 삼성 디지털시티','blue', samSite.lng, samSite.lat + 0.0022, [0,-30]);
-  put('<i style="background:#ffd25a"></i>빅버드 · 수원월드컵','gold', 127.036866, 37.2864742 + 0.0016, [0,-24]);
-  put('🏛 수원시청','mint', 127.02864 + 0.0016, 37.26345, [0,-26]);
+  put('<i style="background:#ffd25a"></i>빅버드 · 수원월드컵','gold', bbSite.lng, bbSite.lat + 0.0016, [0,-24]);
+  put('🏛 수원시청','mint', chhSite.lng + 0.0016, chhSite.lat, [0,-26]);
   put('<svg class="shield" viewBox="0 0 10 12" fill="#0e8f63"><path d="M5 0l5 2v4.2C10 9.4 7.8 11 5 12 2.2 11 0 9.4 0 6.2V2z"/></svg>아파트대단지','', aptSite.lng, aptSite.lat + 0.0016, [0,-30]);
   for(const s of EXCL_SITES){
     put(s.emoji + ' ' + s.name, s.key === 'station' ? 'blue' : s.key === 'hwaseong' ? 'gold' : '',
@@ -3540,12 +3567,12 @@ function npcPlayers(tiles, now){
   return out;
 }
 async function seedWorld(){
-  /* 수원 전역(49×31)으로 격자가 바뀌어 예전 22×17 좌표 데이터는 전부 버린다.
-     seedV 2 로 올리면서 /tiles·/players·/claims 를 비우고 권역별 AI 로 다시 깐다.
+  /* 수원 전역을 40×25(1,000칸)으로 다시 늘었다 — 예전 49×31 좌표 데이터는 전부 버린다.
+     seedV 3 으로 올리면서 /tiles·/players·/claims 를 비우고 권역별 AI 로 다시 깐다.
      (라이브 본판 /suwon_seasons/ 는 다른 경로라 건드리지 않는다) */
   const res = await R('/meta/seedV').transaction(cur => {
     const v = Number(cur) || 0;
-    return v < 2 ? 2 : undefined;
+    return v < 3 ? 3 : undefined;
   });
   if(!res || !res.committed) return;
   const now = srvNow();
@@ -3560,7 +3587,7 @@ async function seedWorld(){
   for(const [k, v] of Object.entries(tiles)) batch['tiles/' + k] = v;
   for(const [pid, v] of Object.entries(players)) batch['players/' + pid] = v;
   batch['meta/seededAt'] = now;
-  batch['meta/seedBuild'] = '1213d';
+  batch['meta/seedBuild'] = '1213e';
   try{
     await R('').update(batch);
   }catch(e){
@@ -3786,6 +3813,354 @@ function saveName(){
 }
 
 /* =========================================================================
+   14-d. 도로 · 인도 · 유동인구  (v1213e)
+   권역 경계선과 동네 경계선을 이어진 도로(폴리라인)로 묶어 지도에 깔고,
+   그 인도 위를 미니 보행자가 걷게 한다. 보행자는 핫스팟·랜드마크·높은 건물이
+   붙은 도로에 몰리고 한산한 구역은 드물게 지나간다.
+   ========================================================================= */
+/* 경계선 세그먼트(칸 변)를 이어진 폴리라인 하나로 잇는다 — 도로 선·보행 경로 */
+function chainPolylines(segs){
+  const kp = (p) => p[0].toFixed(6) + '|' + p[1].toFixed(6);
+  const pts = new Map(), adj = new Map();
+  let si = 0;
+  for(const seg of segs){
+    const a = kp(seg[0]), b = kp(seg[1]);
+    if(!pts.has(a)) pts.set(a, seg[0]);
+    if(!pts.has(b)) pts.set(b, seg[1]);
+    if(!adj.has(a)) adj.set(a, []);
+    if(!adj.has(b)) adj.set(b, []);
+    adj.get(a).push({ to:b, si });
+    adj.get(b).push({ to:a, si });
+    si++;
+  }
+  const used = new Set(), out = [];
+  function walk(startK, link){
+    const line = [pts.get(startK)];
+    let cur = startK, l = link;
+    for(let guard=0; guard<600 && l; guard++){
+      used.add(l.si);
+      line.push(pts.get(l.to));
+      cur = l.to;
+      const free = adj.get(cur).filter(x => !used.has(x.si));
+      l = free.length === 1 ? free[0] : null;   // 갈라지는 곳(3갈래 이상)에서 끊는다
+    }
+    return line;
+  }
+  /* 이어진 끝(차수≠2)에서 먼저 걷고, 남은 고리(닫힌 도로)를 마저 걷는다 */
+  for(const [k, links] of adj){
+    if(links.length === 2) continue;
+    for(const l of links) if(!used.has(l.si)) out.push(walk(k, l));
+  }
+  for(const [k, links] of adj){
+    for(const l of links) if(!used.has(l.si)) out.push(walk(k, l));
+  }
+  return out.filter(l => l.length >= 2);
+}
+const segsOf = (kind) => {
+  const out = [];
+  for(const list of borderSegments(kind).values()) for(const s of list) out.push(s);
+  return out;
+};
+const ROAD_MAIN = chainPolylines(segsOf('zone'));      // 권역 경계 — 왕복 4차선급 간선
+const ROAD_SUB  = chainPolylines(segsOf('district'));  // 동네 경계 — 좁은 생활도로
+const mainRoadGeo = { type:'Feature', properties:{}, geometry:{ type:'MultiLineString', coordinates: ROAD_MAIN } };
+const subRoadGeo  = { type:'Feature', properties:{}, geometry:{ type:'MultiLineString', coordinates: ROAD_SUB } };
+
+/* ---------- 유동인구(보행자) ----------
+   InstancedMesh 2개(몸통·머리)로 최대 150명. 줌 13.0 미만에서는 숨긴다. */
+const PEDS = (function(){
+  const MAX = 150;
+  const MIN_ZOOM = 13.0;
+  const peds = [];
+  const chains = [];
+
+  /* 체인을 미터 좌표(씬 x/z)로 바꾸고 구간 누적 길이·바운딩 박스를 잡는다 */
+  function prep(list, kind){
+    for(const line of list){
+      const pts = line.map(([lng, lat]) => { const v = LL(lng, lat, 0); return { x:v.x, z:v.z }; });
+      const cum = [0];
+      let len = 0, minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
+      for(let i=0;i<pts.length;i++){
+        const p = pts[i];
+        if(i){ len += Math.hypot(p.x - pts[i-1].x, p.z - pts[i-1].z); cum.push(len); }
+        if(p.x < minx) minx = p.x; if(p.x > maxx) maxx = p.x;
+        if(p.z < minz) minz = p.z; if(p.z > maxz) maxz = p.z;
+      }
+      if(len < 40) continue;
+      chains.push({ pts, cum, len, kind, w: 1, minx, maxx, minz, maxz });
+    }
+  }
+  prep(ROAD_MAIN, 'main');
+  prep(ROAD_SUB, 'sub');
+
+  /* 도로변 한 점의 붐빔 정도 — 핫스팟·랜드마크·건물 단계·소유 땅이 많을수록 높다 */
+  const _c = { lng:0, lat:0 };
+  function spotScore(lng, lat){
+    const c = Math.floor((lng - LON0) / DLON), r = Math.floor((LAT0 - lat) / DLAT);
+    let best = 0.2;
+    for(let dr=-1; dr<=1; dr++) for(let dc=-1; dc<=1; dc++){
+      const rr = r + dr, cc = c + dc;
+      if(rr < 0 || rr >= ROWS || cc < 0 || cc >= COLS) continue;
+      const k = keyOf(rr, cc);
+      let v = 0.26;
+      if(hotSet.has(k)) v += 2.3;
+      if(lmOf.has(k)) v += 1.9;
+      const t = S.tiles.get(k);
+      if(t){
+        if(t.lvl > 0) v += Math.min(8, t.lvl) * 0.24;
+        if(t.owner) v += 0.3;
+      } else v += 0.85;                       // 전용 부지 칸 — 사람이 붐빈다
+      if(v > best) best = v;
+    }
+    return best;
+  }
+
+  function weigh(){
+    for(const ch of chains){
+      let s = 0, n = 0;
+      for(let i=1;i<ch.pts.length;i++){
+        const a = ch.pts[i-1], b = ch.pts[i];
+        const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+        const steps = Math.max(1, Math.round(segLen / 130));
+        for(let k=0;k<steps;k++){
+          const tt = (k + 0.5) / steps;
+          _c.lng = ORIGIN[0] + (a.x + (b.x - a.x) * tt) / M_LON;
+          _c.lat = ORIGIN[1] - (a.z + (b.z - a.z) * tt) / M_LAT;
+          s += spotScore(_c.lng, _c.lat);
+          n++;
+        }
+      }
+      ch.w = n ? s / n : 0.2;
+    }
+  }
+
+  /* 가중치² 비율로 체인을 골라 보행자를 배치한다 — 상권 도로는 북적북적 */
+  let cumulative = [];
+  function buildCum(){
+    const pw = chains.map(c => Math.pow(Math.max(0.05, c.w), 2));
+    const total = pw.reduce((a, b) => a + b, 0) || 1;
+    cumulative = [];
+    let acc = 0;
+    for(const w of pw){ acc += w / total; cumulative.push(acc); }
+  }
+  function pickChain(r){                     // r : 0~1
+    let lo = 0, hi = cumulative.length - 1;
+    while(lo < hi){ const md = (lo + hi) >> 1; if(cumulative[md] < r) lo = md + 1; else hi = md; }
+    return lo;
+  }
+
+  function makePed(i){
+    const ci = pickChain(hash(i, 5, 23) * 0.99999);
+    const ch = chains[ci];
+    const side = hash(i, 17, 41) < 0.5 ? -1 : 1;
+    return {
+      ci,
+      t: hash(i, 7, 29) * ch.len,
+      dir: hash(i, 11, 31) < 0.5 ? -1 : 1,
+      sp: 7 + hash(i, 13, 37) * 8,                       // 화면에서 눈에 띄게 걷는 속도(도시 스케일)
+      /* 간선은 차도 양열 인도, 생활도로는 차도 가장자리 */
+      off: side * (ch.kind === 'main' ? (10 + hash(i, 19, 43) * 14) : (3 + hash(i, 19, 43) * 5)),
+      ph: hash(i, 23, 47) * 6.283,
+      sc: 0.85 + hash(i, 29, 53) * 0.4,
+    };
+  }
+
+  function place(p, out){
+    const ch = chains[p.ci];
+    let i = p.seg || 0;
+    if(i > ch.cum.length - 2) i = 0;
+    while(i < ch.cum.length - 2 && ch.cum[i+1] < p.t) i++;
+    while(i > 0 && ch.cum[i] > p.t) i--;
+    p.seg = i;
+    const a = ch.pts[i], b = ch.pts[i+1];
+    const segLen = (ch.cum[i+1] - ch.cum[i]) || 1;
+    const k = clamp((p.t - ch.cum[i]) / segLen, 0, 1);
+    const dx = (b.x - a.x) / segLen, dz = (b.z - a.z) / segLen;
+    out.x = a.x + (b.x - a.x) * k - dz * p.off;
+    out.z = a.z + (b.z - a.z) * k + dx * p.off;
+    out.ang = Math.atan2(dx * p.dir, dz * p.dir);
+    return out;
+  }
+
+  /* ---------- 메시 ---------- */
+  const bodyGeo = new THREE.CapsuleGeometry(3.2, 8, 3, 8);
+  const headGeo = new THREE.SphereGeometry(2.7, 8, 6);
+  const bodyMat = new THREE.MeshStandardMaterial({ roughness:0.86, metalness:0, flatShading:true });
+  const headMat = new THREE.MeshStandardMaterial({ roughness:0.9, metalness:0, flatShading:true });
+  function mkInst(geo, mat, n){
+    const m = new THREE.InstancedMesh(geo, mat, n);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.frustumCulled = false;
+    m.visible = false;
+    scene.add(m);
+    return m;
+  }
+  const body = mkInst(bodyGeo, bodyMat, MAX);
+  const head = mkInst(headGeo, headMat, MAX);
+
+  const SHIRTS = [0x2f7ff6, 0xe8452f, 0x12b981, 0xf0a500, 0x7c3aed, 0x0ea5e9,
+                  0xff7f2a, 0x334155, 0xdb2777, 0x14b8a6, 0xf8fafc, 0x1e293b];
+  const SKINS  = [0xf3cfae, 0xe8bb92, 0xd9a578, 0xf6dcc2, 0xc98f62, 0xefd0b4];
+  const _col = new THREE.Color();
+  function paint(){
+    for(let i=0;i<MAX;i++){
+      const p = peds[i];
+      if(!p) continue;
+      body.setColorAt(i, _col.set(pick(SHIRTS, hash(i, 31, 59))));
+      head.setColorAt(i, _col.set(pick(SKINS, hash(i, 37, 61))));
+    }
+    if(body.instanceColor) body.instanceColor.needsUpdate = true;
+    if(head.instanceColor) head.instanceColor.needsUpdate = true;
+  }
+
+  function reset(){
+    peds.length = 0;
+    weigh(); buildCum();
+    for(let i=0;i<MAX;i++) peds.push(makePed(i));
+    paint();
+    posAt = 0; lastWeigh = performance.now();
+  }
+
+  let posAt = 0, lastWeigh = 0, shown = false, lastFocus = 0, focused = false, stat = {};
+  const _p = { x:0, z:0, ang:0 };
+  const _t = new THREE.Matrix4(), _r = new THREE.Matrix4(), _s = new THREE.Matrix4(), _o = new THREE.Matrix4();
+
+  /* 지금 화면(시트에 가려진 아랫부분 제외) */
+  function screenBox(){
+    const can = map.getCanvas();
+    const w = can.clientWidth || 1, h = can.clientHeight || 1;
+    let bottom = h;
+    const sh = $('#sheet');
+    if(sh && !sh.classList.contains('hidden')){
+      const sr = sh.getBoundingClientRect(), cr = can.getBoundingClientRect();
+      if(sr.top > cr.top + 40) bottom = Math.min(h, sr.top - cr.top);
+    }
+    return { w, h, bottom, zoom: map.getZoom() };
+  }
+
+  /* 가까이 당겨 보면 화면 밖 보행자를 화면 안 도로로 끌어와 — 보는 곳이 살아 움직이게.
+     화면 안 사람은 건드리지 않아 순간이동이 보이지 않는다. 인원은 화면에 보이는 도로 길이에 맞춘다. */
+  function focus(){
+    const sb = screenBox();
+    const inView = [], wts = [];
+    let sum = 0, visLen = 0;
+    const proj = (x, z) => map.project([ORIGIN[0] + x / M_LON, ORIGIN[1] - z / M_LAT]);
+    /* 화면 위쪽 1/4은 원근으로 짜부라져 사람이 점처럼 보인다 — 그 구간은 비워 두고
+       눈에 잘 들어오는 아래쪽 화면의 도로에 사람을 둔다. */
+    const yTop = sb.bottom * 0.28;
+    const near = (y) => 0.35 + 0.65 * Math.pow(clamp(y / Math.max(1, sb.bottom), 0, 1), 1.3);
+    for(let i=0;i<chains.length;i++){
+      const ch = chains[i];
+      const segs = [];
+      let tot = 0, lenSum = 0, pxSum = 0;
+      for(let k=1;k<ch.pts.length;k++){
+        const a = ch.pts[k-1], b = ch.pts[k];
+        const pa = proj(a.x, a.z), pb = proj(b.x, b.z);
+        const mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2;
+        if(mx < -20 || mx > sb.w + 20 || my < yTop || my > sb.bottom) continue;
+        const pl = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+        if(pl < 2) continue;                                        // 화면에서 2px 도 안 되는 구간
+        const L = Math.hypot(b.x - a.x, b.z - a.z);
+        const wt = L * near(my);
+        segs.push({ k, wt });
+        tot += wt; lenSum += L; pxSum += pl;
+      }
+      if(!segs.length || lenSum < 40) continue;
+      inView.push({ ci:i, segs, tot }); wts.push(ch.w); sum += ch.w; visLen += pxSum;
+    }
+    if(!inView.length || !(sum > 0)) return;
+    focused = true;
+    const _q = { x:0, z:0, ang:0 };
+    let inside = 0;
+    const outside = [];
+    for(const p of peds){
+      place(p, _q);
+      const pt = proj(_q.x, _q.z);
+      if(pt.x >= -40 && pt.x <= sb.w + 40 && pt.y >= yTop - 30 && pt.y <= sb.bottom + 40) inside++; else outside.push(p);
+    }
+    /* 화면에 보이는 도로 길이(px)에 맞춰 인원 — 화면 30px당 한 명꼴이면 사람이 사람처럼 보인다 */
+    const want = clamp(Math.round(visLen / 30), 10, peds.length);
+    let need = want - inside;
+    stat = { inside, want, visPx: Math.round(visLen), chains: inView.length, outside: outside.length, need };
+    if(need <= 0 || !outside.length) return;
+    const cum = [];
+    let acc = 0;
+    for(const w of wts){ acc += w / sum; cum.push(acc); }
+    const pickIdx = (r) => { let lo = 0, hi = cum.length - 1;
+      while(lo < hi){ const md = (lo + hi) >> 1; if(cum[md] < r) lo = md + 1; else hi = md; } return lo; };
+    for(const p of outside){
+      if(need <= 0) break;
+      const entry = inView[pickIdx(hash(p.ph * 97 + p.t, p.ci, 71) * 0.99999)];
+      const ch = chains[entry.ci];
+      /* 가까이·길게 보이는 구간일수록 더 많이 고른다 */
+      let r = hash(p.ph * 53, entry.ci, 79) * entry.tot, sg = entry.segs[0];
+      for(const g of entry.segs){ if(r <= g.wt){ sg = g; break; } r -= g.wt; }
+      p.ci = entry.ci; p.seg = sg.k - 1;
+      p.t = ch.cum[sg.k - 1] + hash(p.ph * 191, entry.ci, 83) * (ch.cum[sg.k] - ch.cum[sg.k - 1]);
+      place(p, _q);
+      const pt = proj(_q.x, _q.z);
+      if(pt.x < -24 || pt.x > sb.w + 24 || pt.y < yTop + 10 || pt.y > sb.bottom + 24) continue;
+      const side = p.off < 0 ? -1 : 1;
+      p.off = side * (ch.kind === 'main' ? (10 + hash(entry.ci, 19, 43) * 14) : (3 + hash(entry.ci, 19, 43) * 5));
+      need--;
+    }
+  }
+
+  function update(dt, now, zoom){
+    const on = zoom >= MIN_ZOOM;
+    if(on !== shown){
+      shown = on;
+      body.visible = on; head.visible = on;
+    }
+    if(!on){
+      if(focused){ focused = false; reset(); }   // 멀리 볼 땐 지리 분포로 되돌린다
+      return;
+    }
+    /* 땅 주인이 바뀌면 붐비는 곳도 바뀐다 — 20초에 한 번 다시 배치 */
+    if(now - lastWeigh > 20000){ reset(); }
+    if(zoom >= 13.35 && now - lastFocus > 1100){ lastFocus = now; focus(); }
+    if(zoom < 13.25 && focused){ focused = false; reset(); }
+    const walk = Math.min(0.12, dt);
+    const tt = now / 1000;
+    for(let i=0;i<peds.length;i++){
+      const p = peds[i];
+      const ch = chains[p.ci];
+      p.t += p.dir * p.sp * walk;
+      if(p.t < 0){ p.t = -p.t; p.dir = 1; }
+      else if(p.t > ch.len){ p.t = 2 * ch.len - p.t; p.dir = -1; }
+      place(p, _p);
+      const bob = Math.abs(Math.sin(tt * 6.5 + p.ph)) * 2.2;
+      const sy = p.sc;
+      _t.makeTranslation(_p.x, bob, _p.z);
+      _r.makeRotationY(_p.ang);
+      _s.makeScale(sy, sy, sy);
+      _o.copy(_t).multiply(_r).multiply(_s);
+      _o.elements[13] += 7.4 * sy;              // 몸통 중심
+      body.setMatrixAt(i, _o);
+      _o.elements[13] = bob + 15.6 * sy;        // 머리
+      head.setMatrixAt(i, _o);
+    }
+    body.instanceMatrix.needsUpdate = true;
+    head.instanceMatrix.needsUpdate = true;
+  }
+
+  return {
+    update, reset, chains:() => chains, count:() => peds.length, minZoom: MIN_ZOOM,
+    visible: () => shown,
+    stats: () => stat,
+    /* i번째 도로의 가운데 지점(경도·위도) · 가장 붐비는 도로 번호 */
+    llOf: (i) => { const ch = chains[i]; const m = ch.pts[Math.floor(ch.pts.length / 2)];
+      return [ORIGIN[0] + m.x / M_LON, ORIGIN[1] - m.z / M_LAT]; },
+    busiest: () => { let bi = 0; for(let i=1;i<chains.length;i++) if(chains[i].w > chains[bi].w) bi = i; return bi; },
+    probe: (n) => peds.slice(0, n || 5).map((p, i) => { const o = { x:0, z:0, ang:0 }; place(p, o); return { i, ci:p.ci, t:Math.round(p.t), x:Math.round(o.x), z:Math.round(o.z) }; }),
+    weights: () => chains.map(c => Math.round(c.w * 100) / 100),
+  };
+})();
+window.__peds = PEDS;
+window.__roads = { main: ROAD_MAIN, sub: ROAD_SUB };
+PEDS.reset();
+
+/* =========================================================================
    15. 지도 로드 · 첫 땅 선택
    ========================================================================= */
 let mapReady = false;
@@ -3846,21 +4221,32 @@ map.on('load', () => {
       'line-opacity':['interpolate',['linear'],['zoom'], 11, 0.34, 13, 0.48, 15, 0.60, 18, 0.66],
       'line-width':['interpolate',['linear'],['zoom'], 11, 0.7, 13, 1.0, 15, 1.45, 18, 2.1] } });
 
-  // ④ 동네 경계 — 점선(권역 안쪽)
-  map.addSource('district-edge', { type:'geojson', data: districtBorderFeatures() });
-  map.addLayer({ id:'district-edge', type:'line', source:'district-edge',
-    paint:{ 'line-color':'#20385c', 'line-opacity':0.60,
-      'line-width':['interpolate',['linear'],['zoom'], 11, 0.9, 15, 1.6, 18, 2.4],
-      'line-dasharray':[2.4, 1.8] } });
+  // ④ 도로 — 권역 경계는 인도(밝은 테두리)+아스팔트+중앙 점선, 동네 경계는 좁은 생활도로
+  const roadW = (a, b, c, d) => ['interpolate',['linear'],['zoom'], 11, a, 13, b, 15, c, 18, d];
+  map.addSource('road-sub', { type:'geojson', data: subRoadGeo });
+  map.addLayer({ id:'road-sub-side', type:'line', source:'road-sub', layout:{ 'line-cap':'round', 'line-join':'round' },
+    paint:{ 'line-color':'#e8dfc8', 'line-opacity':0.95, 'line-width': roadW(1.6, 4.2, 10, 20) } });
+  map.addLayer({ id:'road-sub', type:'line', source:'road-sub', layout:{ 'line-cap':'round', 'line-join':'round' },
+    paint:{ 'line-color':'#5e646d', 'line-opacity':0.95, 'line-width': roadW(1.0, 2.8, 7.2, 14) } });
 
-  // ⑤ 권역 경계 — 흰 테두리 위에 굵은 색 실선
+  map.addSource('road-main', { type:'geojson', data: mainRoadGeo });
+  const mainW = (a, b, c, d, e, f) => ['interpolate',['linear'],['zoom'], 11, a, 13, b, 15, c, 16, d, 17, e, 18, f];
+  map.addLayer({ id:'road-main-side', type:'line', source:'road-main', layout:{ 'line-cap':'round', 'line-join':'round' },
+    paint:{ 'line-color':'#efe6cf', 'line-opacity':0.98, 'line-width': mainW(2.2, 6.0, 17, 33, 64, 110) } });
+  map.addLayer({ id:'road-main', type:'line', source:'road-main', layout:{ 'line-cap':'round', 'line-join':'round' },
+    paint:{ 'line-color':'#464c56', 'line-opacity':0.97, 'line-width': mainW(1.5, 4.2, 12.5, 24, 46, 80) } });
+  map.addLayer({ id:'road-lane', type:'line', source:'road-main', minzoom:13.1, layout:{ 'line-cap':'butt', 'line-join':'round' },
+    paint:{ 'line-color':'#ffd35c', 'line-opacity':0.9, 'line-width': 1.25,
+      'line-dasharray':[3.2, 3.4] } });
+
+  // ⑤ 권역 경계 — 도로 위에 얹는 얋은 색선(권역 색 식별용)
   map.addSource('zone-edge', { type:'geojson', data: zoneBorderFeatures() });
   map.addLayer({ id:'zone-edge-casing', type:'line', source:'zone-edge',
-    paint:{ 'line-color':'rgba(255,255,255,0.94)', 'line-opacity':0.95,
-      'line-width':['interpolate',['linear'],['zoom'], 11, 4.4, 15, 6.6, 18, 8.2] } });
+    paint:{ 'line-color':'rgba(255,255,255,0.9)', 'line-opacity':0.9,
+      'line-width':['interpolate',['linear'],['zoom'], 11, 2.2, 15, 3.4, 18, 4.6] } });
   map.addLayer({ id:'zone-edge', type:'line', source:'zone-edge',
     paint:{ 'line-color':['get','color'], 'line-opacity':0.95,
-      'line-width':['interpolate',['linear'],['zoom'], 11, 2.2, 15, 3.4, 18, 4.6] } });
+      'line-width':['interpolate',['linear'],['zoom'], 11, 1.3, 15, 2.0, 18, 2.8] } });
 
   // ⑥ 라벨 — 동네(가까이서만) · 권역(항상)
   map.addSource('district-label', { type:'geojson', data: districtLabelPoints() });
@@ -3977,6 +4363,9 @@ function frame(now){
   }
   updateRipples(now);
 
+  /* 유동인구 — 줌 13.0 이상에서만 보인다 */
+  PEDS.update(dt, now, map.getZoom());
+
   /* HUD (초당 10회) */
   if(now - hudAt > 100){
     hudAt = now;
@@ -4049,8 +4438,12 @@ window.__mapAudit = () => ({
   ownerCount: S.tileArr.filter(t => t.owner).length,
   bslotUsed: SLOT.next, bslotFree: SLOT.free.length, bslotMax: BSLOT_MAX,
   bounds: BOUNDS, cell: { dlon: DLON, dlat: DLAT },
-  layers: ['zone-fill','tiles-fill','tiles-grid','district-edge','zone-edge','zone-label','district-label']
+  layers: ['zone-fill','tiles-fill','tiles-grid','road-sub','road-main','road-lane','zone-edge','zone-label','district-label']
     .map(id => ({ id, has: !!map.getLayer(id) })),
+  roads: { mainChains: ROAD_MAIN.length, subChains: ROAD_SUB.length,
+           mainSegs: ROAD_MAIN.reduce((a, l) => a + l.length - 1, 0),
+           subSegs: ROAD_SUB.reduce((a, l) => a + l.length - 1, 0) },
+  peds: { count: PEDS.count(), visible: PEDS.visible(), minZoom: PEDS.minZoom },
 });
 window.__pickDebug = (px, py) => {
   const can = map.getCanvas();
@@ -4084,7 +4477,9 @@ window.__world = {
   net: NET, me: MY, srvNow, rankingRows, reclaimInactive, pushMe, saveName, openRank,
   closeModal, beginOnboarding, centerOnMine, goSolo, BLDS, BLD_H,
   lmOf, hotSet, tileIncomeWith, takeoverCost, protLeft, protMins, ownCls, options: { MAX_LV, PROT_MS, RECLAIM_MS },
-  zones: ZONE_META, districts: DISTRICTS, cellZone: CELL_ZONE, cellDist: CELL_DIST, grid: { COLS, ROWS, LON0, LAT0, DLON, DLAT },
+  zones: ZONE_META, districts: DISTRICTS, cellZone: CELL_ZONE, cellDist: CELL_DIST, grid: { COLS, ROWS, LON0, LAT0, DLON, DLAT, origin: ORIGIN, mLon: M_LON, mLat: M_LAT },
+  landmarks: LANDMARKS.map(L => ({ name: L.name, keys: [...L.keys] })),
+  exclSites: EXCL_SITES.map(s => ({ key: s.key, name: s.name, row0: s.row0, col0: s.col0, lng: s.lng, lat: s.lat })),
 };
 </script>
 </body>
